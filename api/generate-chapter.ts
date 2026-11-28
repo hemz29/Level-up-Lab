@@ -120,21 +120,45 @@ Rules:
 
 /* ---------- the call ---------- */
 
-async function ask(content: Anthropic.Beta.BetaContentBlockParam[], schema: Record<string, unknown>, maxTokens: number): Promise<unknown> {
+/** Pull the JSON object out of a reply (tolerates a ```json fence or a sentence around it). */
+function parseJson(text: string): unknown {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new Error('no JSON');
+  return JSON.parse(text.slice(start, end + 1));
+}
+
+/**
+ * Ask Claude for JSON in a given shape. Small shapes use structured outputs (guaranteed to match);
+ * the question bank's shape is too big for that (the API rejects its grammar), so it is described in
+ * the prompt instead and the app checks every question it gets back.
+ */
+async function ask(content: Anthropic.Beta.BetaContentBlockParam[], schema: Record<string, unknown>, maxTokens: number, strict = true): Promise<unknown> {
   const client = new Anthropic();
-  const stream = client.beta.messages.stream({
-    model: MODEL,
-    max_tokens: maxTokens,
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    output_config: { effort: 'medium', format: { type: 'json_schema', schema } },
-    messages: [{ role: 'user', content }],
-  });
-  const msg = await stream.finalMessage();
+  const run = async (useFormat: boolean) => {
+    const body = useFormat ? content : [...content, { type: 'text' as const, text: `Reply with only one JSON object, no other text, matching this JSON Schema:\n${JSON.stringify(schema)}` }];
+    const stream = client.beta.messages.stream({
+      model: MODEL,
+      max_tokens: maxTokens,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: useFormat ? { effort: 'medium', format: { type: 'json_schema', schema } } : { effort: 'medium' },
+      messages: [{ role: 'user', content: body }],
+    });
+    return stream.finalMessage();
+  };
+  let msg: Anthropic.Beta.BetaMessage;
+  try {
+    msg = await run(strict);
+  } catch (e) {
+    // a shape too complex for structured outputs: fall back to describing it in the prompt
+    if (strict && e instanceof Anthropic.BadRequestError && /grammar|schema/i.test(e.message)) msg = await run(false);
+    else throw e;
+  }
   if (msg.stop_reason === 'refusal') throw Object.assign(new Error('Claude could not work with these photos. Try clearer photos of the pages.'), { status: 422 });
   if (msg.stop_reason === 'max_tokens') throw Object.assign(new Error('The chapter was too long to finish in one go. Try fewer pages at a time.'), { status: 422 });
   const text = msg.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
-  try { return JSON.parse(text); } catch { throw Object.assign(new Error('Claude sent back something unexpected. Please try again.'), { status: 502 }); }
+  try { return parseJson(text); } catch { throw Object.assign(new Error('Claude sent back something unexpected. Please try again.'), { status: 502 }); }
 }
 
 const imageBlocks = (imgs: Img[]): Anthropic.Beta.BetaContentBlockParam[] =>
@@ -160,7 +184,7 @@ export default async function handler(req: Req, res: Res) {
         const types = Array.isArray(body.types) ? body.types.filter((t): t is string => (QTYPES as readonly string[]).includes(t as string)) : [];
         if (!types.length) throw Object.assign(new Error('No question types asked for'), { status: 400 });
         const subject = typeof body.subject === 'string' ? body.subject.slice(0, 60) : '';
-        return { bank: await ask([...imageBlocks(imgs), { type: 'text', text: questionsPrompt(subject, body.layout ?? null, types, body.grade) }], BANK_SCHEMA, 48000) };
+        return { bank: await ask([...imageBlocks(imgs), { type: 'text', text: questionsPrompt(subject, body.layout ?? null, types, body.grade) }], BANK_SCHEMA, 48000, false) };
       }
       throw Object.assign(new Error('Unknown step'), { status: 400 });
     } catch (e) {

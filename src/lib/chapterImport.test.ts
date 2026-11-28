@@ -65,4 +65,15 @@ describe('a chapter made from photos', () => {
     expect(qs[3].items[0].table?.length).toBe(2); // one-point difference
     expect(qs[6].passage).toContain('Ravi');
   });
+
+  it('keeps questions written slightly differently (no strict template)', () => {
+    const loose = { subject: 'Biology', chapterNumber: 3, chapterTitle: 'The Cell', pages: '30-44', questions: [
+      { type: 'name', q: 'Name the powerhouse of the cell.', answer: 'Mitochondria', page: 31 },
+      { type: 'match', q: '', left: 'Organelle', right: 'Job', pairs: [['Nucleus', 'control'], ['Lysosome', 'digestion'], ['Ribosome', 'proteins']], page: '32' },
+      { type: 'difference', a: 'plant cell', b: 'animal cell', rows: [['has a cell wall', 'no cell wall']], page: [33, 34] },
+    ] } as unknown as BankJson;
+    const bank = toBank([loose], 'biology', 'Biology', 6);
+    expect(bank.questions.map((q) => q.type)).toEqual(['name', 'match', 'difference']);
+    expect(bank.questions.map((q) => q.page)).toEqual([31, 32, [33, 34]]);
+  });
 });

@@ -86,7 +86,13 @@ export function toPaper(layout: LayoutJson, subjectId: string): PaperSpec & { fo
   };
 }
 
-const page = (p?: number[]) => (p && p.length > 1 ? p : p?.[0] ?? 0);
+/** Page as Claude wrote it: [31], [31, 32], 31 or "31". */
+const page = (raw?: unknown): number | number[] => {
+  const list = (Array.isArray(raw) ? raw : [raw]).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+  return list.length > 1 ? list : list[0] ?? 0;
+};
+/** A pair as {left, right} / {a, b} or as a two-item list. */
+const pair = (p: unknown, k1: string, k2: string): [string, string] => (Array.isArray(p) ? [String(p[0] ?? ''), String(p[1] ?? '')] : [String((p as Record<string, unknown>)?.[k1] ?? ''), String((p as Record<string, unknown>)?.[k2] ?? '')]);
 
 /** Check and convert one question; anything malformed is dropped rather than printed. */
 function toQuestion(r: RawQ, i: number): BankQuestion | null {
@@ -105,11 +111,11 @@ function toQuestion(r: RawQ, i: number): BankQuestion | null {
     case 'define': return s('term') && s('answer') ? { ...base, type: 'define', term: s('term'), answer: s('answer') } : null;
     case 'reason': return s('q') && s('answer') ? { ...base, type: 'reason', q: s('q'), answer: s('answer') } : null;
     case 'match': {
-      const pairs = parts('pairs').map((p) => [String(p.left ?? ''), String(p.right ?? '')] as [string, string]).filter((p) => p[0] && p[1]);
+      const pairs = parts('pairs').map((p) => pair(p, 'left', 'right')).filter((p) => p[0] && p[1]);
       return pairs.length >= 3 ? { ...base, type: 'match', q: s('q'), left: s('left') || 'Column A', right: s('right') || 'Column B', pairs } : null;
     }
     case 'difference': {
-      const rows = parts('rows').map((p) => [String(p.a ?? ''), String(p.b ?? '')] as [string, string]).filter((p) => p[0] && p[1]);
+      const rows = parts('rows').map((p) => pair(p, 'a', 'b')).filter((p) => p[0] && p[1]);
       return s('a') && s('b') && rows.length ? { ...base, type: 'difference', a: s('a'), b: s('b'), rows } : null;
     }
     case 'short': { const m = Number(r.marks); return s('q') && s('answer') && [1, 2, 3].includes(m) ? { ...base, type: 'short', q: s('q'), answer: s('answer'), marks: m as 1 | 2 | 3 } : null; }
