@@ -9,7 +9,8 @@ export interface StoredPhoto { id: string; sid: string; kind: 'chapter' | 'paper
 
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
 const MIME: Record<string, string> = Object.fromEntries(Object.entries(EXT).map(([m, e]) => [e, m]));
-export const blobReady = () => !!process.env.BLOB_READ_WRITE_TOKEN;
+// a token, or (newer Vercel connections) a store id used with Vercel's built-in sign-in (OIDC)
+export const blobReady = () => !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 export const isBlobId = (id: string) => id.startsWith('blob:');
 
 export async function savePhoto(sid: string, kind: 'chapter' | 'paper', media: string, bytes: Buffer): Promise<string> {
@@ -17,13 +18,13 @@ export async function savePhoto(sid: string, kind: 'chapter' | 'paper', media: s
   const name = `snap/${sid}/${kind}-${Date.now()}.${ext}`;
   if (blobReady()) {
     // a store is created as private or public; private is preferred, public works too (random, unlisted URL)
-    try {
-      const b = await put(name, bytes, { access: 'private', contentType: media, addRandomSuffix: true });
-      return `blob:${b.pathname}`;
-    } catch {
-      const b = await put(name, bytes, { access: 'public', contentType: media, addRandomSuffix: true });
-      return `blob:${b.pathname}`;
+    for (const access of ['private', 'public'] as const) {
+      try {
+        const b = await put(name, bytes, { access, contentType: media, addRandomSuffix: true });
+        return `blob:${b.pathname}`;
+      } catch (e) { console.error(`Blob upload (${access}) failed:`, (e as Error).message); }
     }
+    // if Blob isn't working, keep the photo in Anthropic file storage so uploading never breaks
   }
   const f = await new Anthropic().files.upload({ file: await toFile(bytes, `lul-${sid}-${kind}-${Date.now()}.${ext}`, { type: media }), expires_in_seconds: 86400 });
   return f.id;
@@ -33,6 +34,7 @@ export async function savePhoto(sid: string, kind: 'chapter' | 'paper', media: s
 export async function listPhotos(sid?: string): Promise<StoredPhoto[]> {
   const out: StoredPhoto[] = [];
   if (blobReady()) {
+    try {
     let cursor: string | undefined;
     do {
       const page = await list({ prefix: sid ? `snap/${sid}/` : 'snap/', cursor, limit: 1000 });
@@ -43,7 +45,9 @@ export async function listPhotos(sid?: string): Promise<StoredPhoto[]> {
       }
       cursor = page.hasMore ? page.cursor : undefined;
     } while (cursor);
-  } else {
+    } catch (e) { console.error('Blob list failed:', (e as Error).message); }
+  }
+  {
     let seen = 0;
     for await (const f of new Anthropic().files.list({ limit: 100 })) {
       if (++seen > 1000) break;

@@ -111,6 +111,7 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
   const setToken = (t: string) => { setTokenState(t); try { if (t) localStorage.setItem('lul-snap-token', t); else localStorage.removeItem('lul-snap-token'); } catch { /* ignore */ } };
   const [qr, setQr] = useState('');
   const [pairErr, setPairErr] = useState('');
+  const [diagrams, setDiagrams] = useState<boolean | null>(null);
   const [session, setSession] = useState<Remote[]>([]);
   // photos sent under an earlier link, offered back so nothing has to be photographed again
   const [waiting, setWaiting] = useState<Remote[]>([]);
@@ -150,8 +151,8 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
   useEffect(() => {
     if (!token || status !== 'pick') return;
     let gone = false;
-    const poll = () => call<{ files: Remote[] }>({ action: 'list', token }, pin, '/api/snap')
-      .then((r) => { if (!gone) setSession(r.files); })
+    const poll = () => call<{ files: Remote[]; diagrams?: boolean }>({ action: 'list', token }, pin, '/api/snap')
+      .then((r) => { if (!gone) { setSession(r.files); setDiagrams(r.diagrams ?? null); } })
       .catch(() => undefined);
     void poll();
     const t = setInterval(poll, 3000);
@@ -387,6 +388,7 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
                 <h2>📱 Take the photos with your phone</h2>
                 <p>Scan this with your phone's camera. It opens a camera page (no sign-in): choose <strong>Chapter pages</strong> or <strong>Question paper</strong> and snap away. Each photo appears below within a few seconds.</p>
                 {pairErr && <p className="error small">{pairErr}</p>}
+                {diagrams !== null && <p className="small">{diagrams ? '✓ Diagrams from phone photos: on' : 'Diagrams from phone photos: off (connect a Vercel Blob store to switch them on)'}</p>}
                 <p className="small muted">The link works for 2 hours. Already on your phone? Use the buttons below instead.</p>
               </div>
             </div>
