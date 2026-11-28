@@ -23,9 +23,10 @@ export function Worksheets() {
   const first = subjects.find((x) => x.subjectId === wanted) ?? subjects[0];
   const [subjectId, setSubjectId] = useState(first?.subjectId);
   const schoolPapers = (s.customPapers ?? []).filter((p) => p.forSubject === subjectId);
-  const specs = [...schoolPapers, ...paperSpecs()];
+  // a subject with its own school paper uses only that format (the built-in layouts are History/Geography's)
+  const specs = schoolPapers.length ? schoolPapers : paperSpecs();
   const [specIdRaw, setSpecId] = useState(() => (s.customPapers ?? []).find((p) => p.forSubject === first?.subjectId)?.id ?? 'unit-test');
-  const specId = specs.some((x) => x.id === specIdRaw) ? specIdRaw : 'unit-test';
+  const specId = specs.some((x) => x.id === specIdRaw) ? specIdRaw : (specs.find((x) => x.id === 'unit-test') ?? specs[0]).id;
   const [bankIds, setBankIds] = useState<string[]>(() => first?.banks.map((b) => b.id) ?? []);
   const [open, setOpen] = useState<SavedPaper | null>(null);
 
