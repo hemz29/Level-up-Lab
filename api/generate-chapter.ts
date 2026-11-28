@@ -5,38 +5,27 @@
 // Only the parents listed in GENERATOR_EMAILS (or ADMIN_EMAILS) can use it, so other families
 // can't spend the owner's API credit. Photos are sent to Claude and not stored anywhere.
 import Anthropic from '@anthropic-ai/sdk';
-import { handle, isAdminEmail, requireUser, type Req, type Res } from './_lib.js';
+import { handle, requireGenerator, type Req, type Res } from './_lib.js';
 
 export const config = { maxDuration: 300 };
 
 const MODEL = 'claude-opus-5-5';
 const MAX_IMAGES = 24;
 
-type Img = { media_type: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'; data: string };
+type Img = { media_type: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'; data?: string; file_id?: string };
 interface Body { step?: unknown; images?: unknown; subject?: unknown; layout?: unknown; types?: unknown; grade?: unknown }
 
 const QTYPES = ['mcq', 'fill', 'analogy', 'name', 'define', 'match', 'reason', 'difference', 'short', 'long', 'passage', 'picture', 'stimulus'] as const;
-
-async function allowed(req: Req) {
-  const list = (process.env.GENERATOR_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
-  if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    const user = await requireUser(req);
-    const email = user.email?.toLowerCase() ?? '';
-    if (!(list.includes(email) || isAdminEmail(email))) throw Object.assign(new Error('Making chapters is switched off for this account. Ask the app owner to add your email.'), { status: 403 });
-    return;
-  }
-  // no accounts (single-device mode): a PIN set in Vercel stands in for sign-in
-  const pin = process.env.GENERATOR_PIN;
-  const sent = req.headers['x-generator-pin'];
-  if (!pin || sent !== pin) throw Object.assign(new Error('Set GENERATOR_PIN in Vercel and enter it here to make chapters.'), { status: 403 });
-}
 
 function images(v: unknown): Img[] {
   if (!Array.isArray(v) || !v.length || v.length > MAX_IMAGES) throw Object.assign(new Error(`Send between 1 and ${MAX_IMAGES} photos`), { status: 400 });
   return v.map((x) => {
     const i = x as Partial<Img>;
-    if (!i || typeof i.data !== 'string' || !['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(i.media_type as string)) throw Object.assign(new Error('Bad photo'), { status: 400 });
-    return { media_type: i.media_type as Img['media_type'], data: i.data };
+    const ok = i && ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(i.media_type as string)
+      && (typeof i.data === 'string' || (typeof i.file_id === 'string' && /^file_[A-Za-z0-9_-]+$/.test(i.file_id)));
+    if (!ok) throw Object.assign(new Error('Bad photo'), { status: 400 });
+    // photos sent from the phone are already in file storage; others come inline
+    return typeof i.file_id === 'string' ? { media_type: i.media_type as Img['media_type'], file_id: i.file_id } : { media_type: i.media_type as Img['media_type'], data: i.data };
   });
 }
 
@@ -149,15 +138,18 @@ async function ask(content: Anthropic.Beta.BetaContentBlockParam[], schema: Reco
 }
 
 const imageBlocks = (imgs: Img[]): Anthropic.Beta.BetaContentBlockParam[] =>
-  imgs.map((i): Anthropic.Beta.BetaContentBlockParam => (i.media_type === 'application/pdf'
-    ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: i.data } }
-    : { type: 'image', source: { type: 'base64', media_type: i.media_type, data: i.data } }));
+  imgs.map((i): Anthropic.Beta.BetaContentBlockParam => {
+    if (i.file_id) return i.media_type === 'application/pdf' ? { type: 'document', source: { type: 'file', file_id: i.file_id } } : { type: 'image', source: { type: 'file', file_id: i.file_id } };
+    return i.media_type === 'application/pdf'
+      ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: i.data! } }
+      : { type: 'image', source: { type: 'base64', media_type: i.media_type, data: i.data! } };
+  });
 
 export default async function handler(req: Req, res: Res) {
   await handle(res, async () => {
     if (req.method !== 'POST') throw Object.assign(new Error('Method not allowed'), { status: 405 });
     if (!process.env.ANTHROPIC_API_KEY) throw Object.assign(new Error('Add ANTHROPIC_API_KEY in Vercel to switch this on.'), { status: 500 });
-    await allowed(req);
+    await requireGenerator(req);
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as Body | undefined;
     const imgs = images(body?.images);
     try {

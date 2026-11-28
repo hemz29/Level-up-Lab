@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
-import QRCode from 'qrcode';
+import { useRef, useState } from 'react';
 import { useStore, snapshot } from '../store';
 import { config } from '../config';
 import { toCsv } from '../engine/csv';
@@ -27,24 +26,14 @@ export function Parent({ go }: { go: (s: Screen) => void }) {
   return <div className="page"><PinGate onCancel={() => go('home')}><ParentInner go={go} /></PinGate></div>;
 }
 
-/** A QR code that opens "Add a chapter" on the parent's phone, where the camera is. */
 function AddChapterCard({ go }: { go: (s: Screen) => void }) {
   const s = useStore();
-  const [qr, setQr] = useState('');
-  const url = `${window.location.origin}/?go=add-chapter`;
-  useEffect(() => { void QRCode.toDataURL(url, { margin: 1, width: 360 }).then(setQr).catch(() => setQr('')); }, [url]);
   const mine = s.customBanks ?? [];
   return (
     <div className="card">
       <h2>📷 Add a chapter for worksheets</h2>
-      <div className="qr-row">
-        {qr && <img src={qr} alt="QR code that opens Add a chapter on your phone" className="qr" width={180} height={180} />}
-        <div className="stack">
-          <p>Scan this with your phone's camera to photograph a textbook chapter and the school's question paper. Claude writes the questions and copies the paper's format; you check them before they're saved.</p>
-          <p className="muted small">On the phone, sign in with the same email and pick {s.profile?.name ?? 'your child'}. Already on your phone? Just tap the button.</p>
-          <div className="row wrap"><button className="btn primary" onClick={() => go('add-chapter')}>Add a chapter on this device</button></div>
-        </div>
-      </div>
+      <p>Photograph a textbook chapter and the school's question paper (with your phone's camera, via a QR code). Claude writes the questions and copies the paper's format; you check them before they're saved.</p>
+      <div className="row wrap"><button className="btn primary" onClick={() => go('add-chapter')}>Add a chapter</button></div>
       {mine.length > 0 && (
         <>
           <h3>Chapters you've added</h3>

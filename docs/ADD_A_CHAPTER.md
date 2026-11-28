@@ -15,6 +15,14 @@ layout. The parent reviews the questions, then they are saved in the child's pro
 
 Functions need up to 5 minutes (`maxDuration: 300`); Vercel's Fluid compute (on by default) allows this.
 
+## Photos from the phone
+
+The Add a chapter screen on the computer asks `api/snap.ts` for a pairing token (valid 2 hours, signed
+with `SNAP_SECRET`, or a key derived from `ANTHROPIC_API_KEY`) and shows it as a QR code. The QR opens
+`/snap?t=…`, a camera-only page that loads without sign-in or the rest of the app. Each photo is uploaded
+to the owner's Anthropic file storage (24-hour expiry, at most 40 per pairing); the computer polls the
+list and passes the files to Claude by id. They are deleted when the chapter is saved.
+
 ## How a chapter is made
 
 1. Layout (if a paper was added): the paper's sections, headings, question kinds and marks.

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import { useStore } from '../store';
 import { banksBySubject } from '../data/questions';
 import type { BankQuestion, ChapterBank, QType } from '../data/questions/types';
@@ -15,8 +16,11 @@ type Status = 'pick' | 'working' | 'review' | 'saved';
 interface Shots { files: File[]; photos: Photo[] }
 const NEW = '__new__';
 
-async function call<T>(body: Record<string, unknown>, pin: string): Promise<T> {
-  const res = await fetch('/api/generate-chapter', {
+/** A photo the phone sent; it waits in file storage and is passed to Claude by id. */
+interface Remote { id: string; kind: 'chapter' | 'paper'; media_type: string; created_at: string }
+
+async function call<T>(body: Record<string, unknown>, pin: string, path = '/api/generate-chapter'): Promise<T> {
+  const res = await fetch(path, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...(await authHeader()), ...(pin ? { 'x-generator-pin': pin } : {}) },
     body: JSON.stringify(body),
@@ -26,7 +30,7 @@ async function call<T>(body: Record<string, unknown>, pin: string): Promise<T> {
   return json as T;
 }
 
-function PhotoPicker({ label, hint, shots, onChange }: { label: string; hint: string; shots: Shots; onChange: (s: Shots) => void }) {
+function PhotoPicker({ label, hint, shots, onChange, remote, onRemoveRemote }: { label: string; hint: string; shots: Shots; onChange: (s: Shots) => void; remote: Remote[]; onRemoveRemote: (id: string) => void }) {
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -50,12 +54,19 @@ function PhotoPicker({ label, hint, shots, onChange }: { label: string; hint: st
         <input ref={gallery} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = ''; }} />
         {busy && <span className="muted small">Adding…</span>}
       </div>
-      {shots.photos.length > 0 && (
+      {shots.photos.length + remote.length > 0 && (
         <div className="shot-grid">
+          {remote.map((r, i) => (
+            <figure key={r.id} className="shot">
+              <div className="shot-pdf" title="Sent from your phone">{r.media_type === 'application/pdf' ? '📄' : '📱'}<span>from phone</span></div>
+              <figcaption>{i + 1}</figcaption>
+              <button className="shot-x" aria-label={`Remove phone photo ${i + 1}`} onClick={() => onRemoveRemote(r.id)}>×</button>
+            </figure>
+          ))}
           {shots.photos.map((p, i) => (
             <figure key={p.id} className="shot">
               {p.preview ? <img src={p.preview} alt={`Photo ${i + 1}`} /> : <div className="shot-pdf" title={p.name}>📄<span>{p.name}</span></div>}
-              <figcaption>{i + 1}</figcaption>
+              <figcaption>{remote.length + i + 1}</figcaption>
               <button className="shot-x" aria-label={`Remove photo ${i + 1}`} onClick={() => remove(i)}>×</button>
             </figure>
           ))}
@@ -82,6 +93,44 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
   const [showAnswers, setShowAnswers] = useState(false);
   const started = useRef(0);
   const [, tick] = useState(0);
+  // phone pairing: a QR code whose link lets the phone send photos here
+  const [token, setToken] = useState('');
+  const [qr, setQr] = useState('');
+  const [pairErr, setPairErr] = useState('');
+  const [remote, setRemote] = useState<Remote[]>([]);
+  const remoteChapter = remote.filter((r) => r.kind === 'chapter');
+  const remotePaper = remote.filter((r) => r.kind === 'paper');
+
+  useEffect(() => {
+    if (status !== 'pick' || token || (!cloudEnabled && !pin)) return;
+    let gone = false;
+    const t0 = setTimeout(() => {
+      call<{ token: string }>({ action: 'start' }, pin, '/api/snap')
+        .then(async ({ token: t }) => {
+          if (gone) return;
+          setToken(t); setPairErr('');
+          setQr(await QRCode.toDataURL(`${window.location.origin}/snap?t=${encodeURIComponent(t)}`, { margin: 1, width: 360 }));
+        })
+        .catch((e) => { if (!gone) setPairErr((e as Error).message); });
+    }, cloudEnabled ? 0 : 700);
+    return () => { gone = true; clearTimeout(t0); };
+  }, [status, token, pin]);
+
+  useEffect(() => {
+    if (!token || status !== 'pick') return;
+    let gone = false;
+    const poll = () => call<{ files: Remote[] }>({ action: 'list', token }, pin, '/api/snap')
+      .then((r) => { if (!gone) setRemote(r.files); })
+      .catch(() => undefined);
+    void poll();
+    const t = setInterval(poll, 3000);
+    return () => { gone = true; clearInterval(t); };
+  }, [token, status, pin]);
+
+  const removeRemote = (id: string) => {
+    setRemote((xs) => xs.filter((x) => x.id !== id));
+    void call({ action: 'delete', token, ids: [id] }, pin, '/api/snap').catch(() => undefined);
+  };
 
   useEffect(() => {
     if (status !== 'working') return;
@@ -92,7 +141,8 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
   }, [status]);
 
   const subjectName = subjectId === NEW ? newSubject.trim() : subjects.find((x) => x.subjectId === subjectId)?.subject ?? '';
-  const canGo = chapter.photos.length > 0 && !!subjectName && (cloudEnabled || !!pin);
+  const canGo = chapter.photos.length + remoteChapter.length > 0 && !!subjectName && (cloudEnabled || !!pin);
+  const fromPhone = (rs: Remote[]) => rs.map((r) => ({ media_type: r.media_type, file_id: r.id }));
 
   const make = async () => {
     setErr(''); setStatus('working'); started.current = Date.now();
@@ -100,17 +150,17 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
     try {
       const sid = subjectId === NEW ? slug(subjectName) : subjectId;
       let layout: LayoutJson | null = null;
-      if (paper.photos.length) {
+      if (paper.photos.length || remotePaper.length) {
         setStep('Reading the question paper…');
         const photos = await fitPhotos(paper.files, paper.photos);
-        layout = (await call<{ layout: LayoutJson }>({ step: 'layout', images: photos.map(({ media_type, data }) => ({ media_type, data })) }, pin)).layout;
+        layout = (await call<{ layout: LayoutJson }>({ step: 'layout', images: [...fromPhone(remotePaper), ...photos.map(({ media_type, data }) => ({ media_type, data }))] }, pin)).layout;
         if (layout.grade) setGrade(layout.grade);
       }
       const photos = await fitPhotos(chapter.files, chapter.photos);
       if (photos.reduce((a, p) => a + p.bytes, 0) > MAX_UPLOAD_BYTES) throw new Error('That is a lot of pages for one go. Split the chapter into two halves and add each one.');
       setStep('Writing questions from the chapter… (usually 1–3 minutes)');
       const groups = typeGroups(layout);
-      const images = photos.map(({ media_type, data }) => ({ media_type, data }));
+      const images = [...fromPhone(remoteChapter), ...photos.map(({ media_type, data }) => ({ media_type, data }))];
       const parts = await Promise.all(groups.map((types) => call<{ bank: BankJson }>({ step: 'questions', images, types, layout, subject: subjectName, grade: layout?.grade ?? grade }, pin).then((r) => r.bank)));
       const b = toBank(parts, sid, subjectName, layout?.grade ?? grade);
       if (!b.questions.length) throw new Error('No usable questions came back. Try clearer photos.');
@@ -128,6 +178,9 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
   const save = () => {
     if (!bank) return;
     s.addCustomChapter(bank, spec ?? undefined);
+    // the phone's photos have done their job: remove them from file storage
+    if (token) void call({ action: 'delete', token }, pin, '/api/snap').catch(() => undefined);
+    setToken(''); setQr(''); setRemote([]);
     try { sessionStorage.setItem('lul-ws-subject', bank.subjectId); } catch { /* ignore */ }
     setStatus('saved');
     play('sparkle');
@@ -207,6 +260,11 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
         </div>
       ) : (
         <>
+          {!cloudEnabled && (
+            <div className="card row wrap">
+              <label className="field inline grow"><span>Chapter PIN (the GENERATOR_PIN set in Vercel)</span><input type="password" value={pin} onChange={(e) => setPin(e.target.value)} /></label>
+            </div>
+          )}
           <div className="card stack">
             <h2>Subject</h2>
             <div className="row wrap">
@@ -218,17 +276,25 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
               <label className="row small">Grade <input type="number" min={1} max={12} value={grade} onChange={(e) => setGrade(+e.target.value || 6)} style={{ width: 64 }} /></label>
             </div>
           </div>
-          <PhotoPicker label="1. Chapter pages" hint="Every page of the chapter, including the exercises at the end. Hold the phone flat over the page, in good light." shots={chapter} onChange={setChapter} />
-          <PhotoPicker label="2. Question paper (optional)" hint="All pages of a school test paper for this subject. Worksheets will copy its sections, headings and marks. Skip it to use the usual layouts." shots={paper} onChange={setPaper} />
-          {!cloudEnabled && (
-            <div className="card row wrap">
-              <label className="field inline grow"><span>Chapter PIN (the GENERATOR_PIN set in Vercel)</span><input type="password" value={pin} onChange={(e) => setPin(e.target.value)} /></label>
+          <div className="card qr-card">
+            <div className="qr-row">
+              {qr ? <img src={qr} alt="QR code: scan with your phone to take photos" className="qr" width={170} height={170} />
+                : <div className="qr qr-wait">{pairErr ? '⚠️' : !cloudEnabled && !pin ? '🔒' : '…'}</div>}
+              <div className="stack">
+                <h2>📱 Take the photos with your phone</h2>
+                <p>Scan this with your phone's camera. It opens a camera page (no sign-in): choose <strong>Chapter pages</strong> or <strong>Question paper</strong> and snap away. Each photo appears below within a few seconds.</p>
+                {pairErr && <p className="error small">{pairErr}</p>}
+                {!cloudEnabled && !pin && <p className="small muted">Enter the chapter PIN below first.</p>}
+                <p className="small muted">The link works for 2 hours. Already on your phone? Use the buttons below instead.</p>
+              </div>
             </div>
-          )}
+          </div>
+          <PhotoPicker label="1. Chapter pages" hint="Every page of the chapter, including the exercises at the end. Hold the phone flat over the page, in good light." shots={chapter} onChange={setChapter} remote={remoteChapter} onRemoveRemote={removeRemote} />
+          <PhotoPicker label="2. Question paper (optional)" hint="All pages of a school test paper for this subject. Worksheets will copy its sections, headings and marks. Skip it if this subject already has its format, or to use the usual layouts." shots={paper} onChange={setPaper} remote={remotePaper} onRemoveRemote={removeRemote} />
           {err && <p className="error">{err}</p>}
           <div className="row wrap">
             <button className="btn primary big" disabled={!canGo} onClick={make}>✨ Make questions</button>
-            <span className="muted small">{chapter.photos.length} chapter photo{chapter.photos.length === 1 ? '' : 's'}{paper.photos.length ? `, ${paper.photos.length} paper photo${paper.photos.length === 1 ? '' : 's'}` : ''}. Uses a little of your Anthropic credit (roughly $0.50–0.80 a chapter).</span>
+            <span className="muted small">{chapter.photos.length + remoteChapter.length} chapter photo{chapter.photos.length + remoteChapter.length === 1 ? '' : 's'}{paper.photos.length + remotePaper.length ? `, ${paper.photos.length + remotePaper.length} paper photo${paper.photos.length + remotePaper.length === 1 ? '' : 's'}` : ''}. Uses a little of your Anthropic credit (roughly $0.50–0.80 a chapter).</span>
           </div>
         </>
       )}
