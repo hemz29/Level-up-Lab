@@ -7,6 +7,7 @@ export const ROOMS = [
   { id: 'art', name: 'Art studio', icon: '🎨', blurb: 'Paint, draw shapes, add words and design your own creature.' },
   { id: 'music', name: 'Music corner', icon: '🎵', blurb: 'Warm up your voice, play ear games and sing over a backing track.' },
   { id: 'chess', name: 'Chess with your creature', icon: '♟️', blurb: 'Play a real game of chess against your creature. Easy, Medium or Hard.' },
+  { id: 'quiz', name: 'Quiz corner', icon: '❓', blurb: 'Endless trivia: Harry Potter, Taylor Swift, Keeper of the Lost Cities and Miraculous.' },
   { id: 'runner', name: 'Sky runner', icon: '🏃', blurb: 'Dash across the rooftops, jump the chimneys and grab the coins.' },
 ] as const;
 
@@ -68,7 +69,7 @@ export function Rooms({ go }: { go: (s: Screen) => void }) {
         <div className="hint"><p>Today's room: <strong>{chosenName}</strong>. You can go back in while you still have play time. Pick any room tomorrow!</p></div>
       )}
       {gate.passed && balance <= 0 && (
-        <div className="hint"><p><strong>Play time used up for today.</strong> A bonus block, a caught mistake or a strong recall quiz each add 5 more minutes.</p></div>
+        <div className="hint"><p><strong>Play time used up for today.</strong> You get 30 minutes in one room each day. See you tomorrow!</p></div>
       )}
       <RoomPicker go={go} />
     </div>

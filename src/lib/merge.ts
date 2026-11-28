@@ -90,6 +90,7 @@ export function mergeStates(newer: AppState, older: AppState): AppState {
     singingBest: Math.max(newer.singingBest ?? 0, older.singingBest ?? 0) || undefined,
     chessWins: Math.max(newer.chessWins ?? 0, older.chessWins ?? 0) || undefined,
     runnerBest: Math.max(newer.runnerBest ?? 0, older.runnerBest ?? 0) || undefined,
+    quizBest: Math.max(newer.quizBest ?? 0, older.quizBest ?? 0) || undefined,
   };
   // earned play time follows from the (now complete) blocks of each day
   for (const d of Object.keys(sessions)) {

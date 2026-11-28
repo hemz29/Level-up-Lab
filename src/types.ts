@@ -176,6 +176,7 @@ export interface SavedPaper {
   marks: number;
   createdAt: string;
   score?: number;
+  prints?: number; // times the Print button was pressed for this paper
 }
 
 /** A song she recorded in the Music corner. The audio stays on this device only. */
@@ -211,6 +212,7 @@ export interface AppState {
   roomChoice?: Record<DateKey, string>;
   chessWins?: number;
   runnerBest?: number;
+  quizBest?: number; // best streak of right answers in the Quiz corner
   growthFridays?: DateKey[]; // Fridays the creature already grew for (3 full days in a row that week)
   customBanks?: ChapterBank[]; // chapters made from photos (Parent → Add a chapter)
   customPapers?: (PaperSpec & { forSubject: string })[]; // school paper layouts read from photos // the one room picked for each day

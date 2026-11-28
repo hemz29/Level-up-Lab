@@ -13,22 +13,16 @@ export interface DayPlayInput {
 
 export interface PlayPart { label: string; minutes: number }
 
+/**
+ * Play time is a flat daily allowance (30 minutes) once the day's blocks are done, for the one room
+ * chosen that day. Bonus blocks, caught mistakes and good recall still earn GP, but no extra minutes,
+ * and unused minutes don't carry over to the next day.
+ */
 export function computeDayPlay(i: DayPlayInput): { total: number; parts: PlayPart[] } {
   const p = config.playTime;
-  const parts: PlayPart[] = [];
-  if (!i.gatePassed) return { total: 0, parts };
-  if (i.plannedCount > 0 && i.gatedPlanned >= i.plannedCount) parts.push({ label: "Finished today's plan", minutes: p.baseMinutes });
-  const extra = Math.min(i.extraBlocks, p.maxExtraBlocksPerDay);
-  if (extra > 0) parts.push({ label: 'Bonus block', minutes: extra * p.extraBlockMinutes });
-  const m = Math.min(i.validMistakes, p.maxMistakeBonusesPerDay);
-  if (m > 0) parts.push({ label: `Caught ${m} of your own mistake${m > 1 ? 's' : ''}`, minutes: m * p.mistakeMinutes });
-  if (i.recallScore !== null) {
-    if (i.recallScore >= p.recallStrongThreshold) parts.push({ label: 'Super-strong recall', minutes: p.recallStrongMinutes });
-    else if (i.recallScore >= p.recallGoodThreshold) parts.push({ label: 'Good recall', minutes: p.recallGoodMinutes });
-  }
-  let total = parts.reduce((a, x) => a + x.minutes, 0);
-  if (total > p.dailyCeilingMinutes) total = p.dailyCeilingMinutes;
-  return { total, parts };
+  if (!i.gatePassed || !(i.plannedCount > 0 && i.gatedPlanned >= i.plannedCount)) return { total: 0, parts: [] };
+  const total = Math.min(p.baseMinutes, p.dailyCeilingMinutes);
+  return { total, parts: [{ label: "Today's blocks done", minutes: total }] };
 }
 
 /**

@@ -22,11 +22,10 @@ describe('rooms open after the day\'s blocks', () => {
     expect(blocksRequired(withBlocks(0, true), D)).toBe(1);
     expect(roomsOpen(withBlocks(1, true), D)).toBe(true);
   });
-  it('gives base play time at 3 blocks and a bonus for a 4th', () => {
+  it('gives 30 minutes at 3 blocks, and no more for a 4th', () => {
     expect(computeDayPlay(dayPlayInput(withBlocks(2), D)).total).toBe(0);
-    const three = computeDayPlay(dayPlayInput(withBlocks(3), D)).total;
-    expect(three).toBe(config.playTime.baseMinutes);
-    expect(computeDayPlay(dayPlayInput(withBlocks(4), D)).total).toBeGreaterThan(three);
+    expect(computeDayPlay(dayPlayInput(withBlocks(3), D)).total).toBe(30);
+    expect(computeDayPlay(dayPlayInput(withBlocks(4), D)).total).toBe(30);
   });
   it('maths blocks are 25 minutes', () => expect(config.blocks.mathsPracticeMinutes).toBe(25));
 });

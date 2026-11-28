@@ -10,6 +10,7 @@ import { useAccount } from '../lib/account';
 import { hashPin } from '../lib/pin';
 import { chapterTitle, subjectById } from '../store/selectors';
 import { PinGate } from '../components/PinGate';
+import { ParentStats } from '../components/ParentStats';
 import { TEMPLATES } from '../data/templates';
 import type { AppState } from '../types';
 import type { Screen } from '../App';
@@ -123,6 +124,8 @@ function ParentInner({ go }: { go: (s: Screen) => void }) {
         </div>
       )}
 
+      <ParentStats s={s} />
+
       <AddChapterCard go={go} />
 
       <div className="card">
@@ -191,12 +194,6 @@ function ParentInner({ go }: { go: (s: Screen) => void }) {
           <input type="password" inputMode="numeric" placeholder="New PIN" value={newPin} onChange={(e) => setNewPin(e.target.value)} />
           <button className="btn small">Change PIN</button>
         </form>
-      </div>
-
-      <div className="card">
-        <h2>Game values</h2>
-        <p className="muted small">GP, play time, recall intervals and mistake categories live in <code>src/config/config.json</code>. Tune them after the trial week.</p>
-        <details><summary>Show current values</summary><pre className="report-preview">{JSON.stringify({ playTime: config.playTime, gp: config.gp, stages: config.stages, recall: config.recall }, null, 2)}</pre></details>
       </div>
 
       <div className="card danger">

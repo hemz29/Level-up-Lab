@@ -174,7 +174,7 @@ function PaperScreen({ saved, onBack, onNew }: { saved: SavedPaper; onBack: () =
         <button className="btn ghost" onClick={onBack}>← Back</button>
         <div className="row wrap">
           {!showKey && <label className="switch small"><input type="checkbox" checked={space} onChange={(e) => setSpace(e.target.checked)} /> Space for answers</label>}
-          <button className="btn" onClick={() => window.print()}>🖨️ Print / save PDF</button>
+          <button className="btn" onClick={() => { s.markPrinted(saved.id); window.print(); }}>🖨️ Print / save PDF</button>
           <button className="btn" onClick={() => {
             const seed = newSeed();
             const p = generatePaper(spec, banks, seed);

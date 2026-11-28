@@ -19,7 +19,7 @@
     "minWordsMistakeNote": 5
   },
   "playTime": {
-    "baseMinutes": 15,
+    "baseMinutes": 30,
     "extraBlockMinutes": 5,
     "maxExtraBlocksPerDay": 1,
     "mistakeMinutes": 5,
@@ -28,8 +28,8 @@
     "recallStrongMinutes": 10,
     "recallGoodThreshold": 0.6,
     "recallGoodMinutes": 5,
-    "dailyCeilingMinutes": 40,
-    "carryOverDays": 1
+    "dailyCeilingMinutes": 30,
+    "carryOverDays": 0
   },
   "gp": {
     "block": 10,

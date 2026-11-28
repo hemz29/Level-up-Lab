@@ -24,6 +24,7 @@ import { PinGate } from './components/PinGate';
 import { AddChapter } from './screens/AddChapter';
 import { ChessRoom } from './screens/ChessRoom';
 import { RunnerRoom } from './screens/RunnerRoom';
+import { QuizRoom } from './screens/QuizRoom';
 import { MusicRoom } from './screens/MusicRoom';
 import { ChildPicker, Consent, SignIn } from './screens/Auth';
 import { Celebration } from './components/Celebration';
@@ -33,7 +34,7 @@ if (typeof window !== 'undefined' && new URLSearchParams(window.location.search)
   window.history.replaceState(null, '', window.location.pathname);
 }
 
-export type Screen = 'home' | 'plan' | 'session' | 'rooms' | 'art' | 'insights' | 'parent' | 'report-past' | 'admin' | 'worksheets' | 'music' | 'chess' | 'runner' | 'add-chapter';
+export type Screen = 'home' | 'plan' | 'session' | 'rooms' | 'art' | 'insights' | 'parent' | 'report-past' | 'admin' | 'worksheets' | 'music' | 'chess' | 'runner' | 'quiz' | 'add-chapter';
 
 const NAV: { id: Screen; label: string }[] = [
   { id: 'home', label: 'Home' },
@@ -164,7 +165,7 @@ function AppShell() {
   if (!profile) return <Setup name={account.childNickname} />;
 
   const go = (s: Screen) => { setScreen(s); window.scrollTo(0, 0); };
-  const inRoom = screen === 'art' || screen === 'music' || screen === 'chess' || screen === 'runner';
+  const inRoom = screen === 'art' || screen === 'music' || screen === 'chess' || screen === 'runner' || screen === 'quiz';
 
   return (
     <div className="app">
@@ -194,6 +195,7 @@ function AppShell() {
         {screen === 'music' && <MusicRoom go={go} />}
         {screen === 'chess' && <ChessRoom go={go} />}
         {screen === 'runner' && <RunnerRoom go={go} />}
+        {screen === 'quiz' && <QuizRoom go={go} />}
         {screen === 'add-chapter' && <PinGate onCancel={() => go('home')}><AddChapter go={go} /></PinGate>}
         {screen === 'insights' && <Notebook />}
         {screen === 'worksheets' && <Worksheets />}

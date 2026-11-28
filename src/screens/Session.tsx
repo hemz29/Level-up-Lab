@@ -195,7 +195,7 @@ function Hub({ go }: { go: (s: Screen) => void }) {
       </div>
       {remaining.length === 0 && !session.lightDay && extrasDone < config.playTime.maxExtraBlocksPerDay && (
         <div className="card row wrap">
-          <span>Feeling strong? One bonus block earns +{config.playTime.extraBlockMinutes} min and +{config.gp.extraBlock} extra GP.</span>
+          <span>Feeling strong? One bonus block earns +{config.gp.extraBlock} extra GP for your creature.</span>
           <select value={extraPick} onChange={(e) => setExtraPick(e.target.value)} aria-label="Bonus block subject">
             <option value="">Choose subject…</option>
             {s.subjects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
@@ -552,7 +552,6 @@ function WrapUp({ onBack, go }: { onBack: () => void; go: (s: Screen) => void })
             <h3>Play time earned: {total} min</h3>
             <ul>{parts.map((p) => <li key={p.label}>{p.label}: +{p.minutes} min</li>)}</ul>
 
-            {total >= config.playTime.dailyCeilingMinutes && <p className="muted small">That's the daily maximum ({config.playTime.dailyCeilingMinutes} min). Impressive!</p>}
           </>
         ) : (
           <><h3>Almost there</h3><ul className="todo">{gate.reasons.map((r) => <li key={r}>{r}</li>)}</ul></>

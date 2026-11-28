@@ -114,10 +114,12 @@ interface Actions {
   recordSingingScore(score: number): void;
   recordChessWin(level: string): void;
   recordRunnerScore(score: number): void;
+  recordQuizStreak(streak: number): void;
   togglePin(id: string): void;
   removeGalleryItem(id: string): void;
   markFeedback(weekStart: DateKey): void;
   savePaper(p: Omit<SavedPaper, 'id' | 'createdAt'>): string;
+  markPrinted(id: string): void;
   addCustomChapter(bank: ChapterBank, paper?: PaperSpec & { forSubject: string }): void;
   removeCustomBank(id: string): void;
   setPaperScore(id: string, score?: number): void;
@@ -421,6 +423,7 @@ export const useStore = create<Store>()(
         renameSong: (id, title) => update((s) => ({ songs: (s.songs ?? []).map((x) => (x.id === id ? { ...x, title } : x)) })),
         removeSong: (id) => update((s) => ({ songs: (s.songs ?? []).filter((x) => x.id !== id) })),
         recordChessWin: () => update((s) => ({ chessWins: (s.chessWins ?? 0) + 1 })),
+        recordQuizStreak: (streak) => update((s) => ({ quizBest: Math.max(s.quizBest ?? 0, streak) })),
         recordRunnerScore: (score) => update((s) => ({ runnerBest: Math.max(s.runnerBest ?? 0, score) })),
         recordSingingScore: (score) => update((s) => ({ singingBest: Math.max(s.singingBest ?? 0, score) })),
         togglePin: (id) => update((s) => ({ gallery: s.gallery.map((g) => (g.id === id ? { ...g, pinned: !g.pinned } : g)) })),
@@ -430,6 +433,7 @@ export const useStore = create<Store>()(
           customPapers: paper ? [...(s.customPapers ?? []).filter((p) => p.id !== paper.id), paper] : s.customPapers,
         })),
         removeCustomBank: (id) => update((s) => ({ customBanks: (s.customBanks ?? []).filter((b) => b.id !== id) })),
+        markPrinted: (id) => update((s) => ({ papers: (s.papers ?? []).map((p) => (p.id === id ? { ...p, prints: (p.prints ?? 0) + 1 } : p)) })),
         savePaper: (p) => {
           const id = uid('paper');
           update((s) => ({ papers: [{ ...p, id, createdAt: new Date().toISOString() }, ...(s.papers ?? [])].slice(0, 100) }));
