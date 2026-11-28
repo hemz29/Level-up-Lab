@@ -7,7 +7,8 @@ export type QuestionSpec =
   | { kind: 'pick'; types: QType[]; heading: string; count: number; marksEach: number; anyMarks?: boolean; onePoint?: boolean; singleAnswer?: boolean }
   | { kind: 'table'; heading: string; count: number; marksEach: number }
   | { kind: 'stimulus'; heading: string; count: number; marksEach: number }
-  | { kind: 'picture'; heading: string; count: number; marksEach: number }
+  | { kind: 'picture'; heading: string; count: number; marksEach: number; anyMarks?: boolean }
+  | { kind: 'passage'; heading: string; count: number; marksEach: number }
   | { kind: 'match'; heading: string; count: number; marksEach: number }
   | { kind: 'map'; mode: 'mark' | 'identify'; heading: string; count: number; marksEach: number }
   | { kind: 'structured'; heading: string; count: number; marks: number };
@@ -18,9 +19,11 @@ export interface PaperSpec {
   /** school style: instructions under the header, notes box, map printed at the end */
   instructions?: string[]; notes?: string[]; mapAtEnd?: boolean;
   /** 'roman' = I., II. section-style headings with (0.5x6=3) marks, as in the History paper */
-  numbering?: 'question' | 'roman';
+  numbering?: 'question' | 'roman' | 'number';
   /** per-subject overrides, keyed by subject id */
   subjects?: Record<string, Partial<Omit<PaperSpec, 'subjects' | 'id'>>>;
+  /** a layout read from a photo of the school's paper applies to one subject only */
+  forSubject?: string;
 }
 
 export function paperSpecs(): PaperSpec[] {
@@ -92,7 +95,7 @@ export interface Paper {
   instructions?: string[];
   notes?: string[];
   mapAtEnd?: boolean;
-  numbering?: 'question' | 'roman';
+  numbering?: 'question' | 'roman' | 'number';
 }
 
 /* ---------- helpers ---------- */
@@ -143,6 +146,7 @@ function toItem(t: Tagged, i: number, marks: number, mixed: boolean, onePoint = 
     case 'mcq':
       return { ...base, text: q.q, options: q.options.map((o, k) => `${LETTERS[k]}) ${o}`), lines: 0, answer: `${LETTERS[q.correct]}) ${q.options[q.correct]}` };
     case 'fill':
+    case 'analogy':
       return { ...base, text: q.q, lines: 0, answer: q.answer };
     case 'name':
       return { ...base, text: mixed ? `Name: ${lowerFirst(q.q)}.` : q.q, lines: 1, answer: q.answer };
@@ -204,7 +208,10 @@ export function generatePaper(baseSpec: PaperSpec, banks: ChapterBank[], seed: n
     for (const qs of sec.questions) {
       if (qs.kind === 'pick') {
         const single = (t: Tagged) => !qs.singleAnswer || ('answer' in t.q && !/\b(and|any|two)\b|,|;/i.test(t.q.answer) && !/^(any|two|the two)\b/i.test('q' in t.q ? t.q.q : ''));
-        const picked = take((t) => qs.types.includes(t.q.type) && (qs.anyMarks || marksOf(t.q) === qs.marksEach) && single(t), qs.count);
+        const fits = (t: Tagged) => qs.types.includes(t.q.type) && single(t);
+        const picked = take((t) => fits(t) && marksOf(t.q) === qs.marksEach, qs.count);
+        // flexible layouts top up with questions of other marks once exact matches run out
+        if (qs.anyMarks && picked.length < qs.count) picked.push(...take(fits, qs.count - picked.length));
         if (picked.length < qs.count) warnings.push(`Only ${picked.length} of ${qs.count} questions for "${qs.heading}". Add more chapters for a full paper.`);
         if (!picked.length) continue;
         const mixed = qs.types.length > 1;
@@ -247,18 +254,33 @@ export function generatePaper(baseSpec: PaperSpec, banks: ChapterBank[], seed: n
         });
       } else if (qs.kind === 'picture') {
         // picture study: each picture is worth marksEach in total (split over its parts)
-        const pics = take((t) => t.q.type === 'picture' && marksOf(t.q) === qs.marksEach, qs.count);
+        const pics = take((t) => t.q.type === 'picture' && (qs.anyMarks || marksOf(t.q) === qs.marksEach), qs.count);
         if (pics.length < qs.count) warnings.push(`Only ${pics.length} of ${qs.count} pictures for "${qs.heading}". Add more chapters for a full paper.`);
         if (!pics.length) continue;
         const pictures = pics.map((t) => {
           const q = t.q as Extract<BankQuestion, { type: 'picture' }>;
           let n = 0;
+          // a layout read from a photo sets the marks; share them out over the parts
+          const total = marksOf(q);
+          const scale = qs.anyMarks && total ? qs.marksEach / total : 1;
           return {
             scene: q.scene, image: q.image,
-            parts: q.parts.map((pt) => ({ label: `${ROMAN[n++]}.`, text: pt.q, marks: pt.marks, lines: pt.marks * 2, answer: pt.answer, source: `${t.chapter}, ${pages(q.page)}` })),
+            parts: q.parts.map((pt) => ({ label: `${ROMAN[n++]}.`, text: pt.q, marks: Math.round(pt.marks * scale * 2) / 2, lines: pt.marks * 2, answer: pt.answer, source: `${t.chapter}, ${pages(q.page)}` })),
           };
         });
         questions.push({ number: ++number, heading: qs.heading, marks: pics.length * qs.marksEach, items: pictures.flatMap((p) => p.parts), pictures });
+      } else if (qs.kind === 'passage') {
+        // case study / passage: each one is worth marksEach, shared over its parts
+        const ps = take((t) => t.q.type === 'passage', qs.count);
+        if (ps.length < qs.count) warnings.push(`Only ${ps.length} of ${qs.count} case studies for "${qs.heading}".`);
+        for (const t of ps) {
+          const q = t.q as Extract<BankQuestion, { type: 'passage' }>;
+          const total = marksOf(q) || 1;
+          questions.push({
+            number: ++number, heading: qs.heading, marks: qs.marksEach, passage: q.text,
+            items: q.parts.map((pt, i) => ({ label: label(i), text: pt.q, marks: Math.round((pt.marks * qs.marksEach / total) * 2) / 2, lines: 3, answer: pt.answer, source: `${t.chapter}, ${pages(q.page)}` })),
+          });
+        }
       } else if (qs.kind === 'map') {
         const candidates = features.filter((f) => !usedFeatures.has(f.id) && (qs.mode === 'mark' || f.identify));
         const chosen = candidates.slice(0, qs.count);

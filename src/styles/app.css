@@ -737,3 +737,23 @@ main { max-width: 1180px; margin: 0 auto; padding: 24px; }
 .runner-canvas { width: 100%; height: auto; aspect-ratio: 960 / 420; display: block; border-radius: 14px; touch-action: none; cursor: pointer; }
 .runner-card { position: absolute; inset: 0; margin: auto; width: min(90%, 420px); height: fit-content; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.4); }
 .runner-card p { margin: 6px 0 14px; }
+
+/* add a chapter from photos */
+.qr-row { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+.qr { background: #fff; padding: 8px; border-radius: 12px; flex: none; }
+.plain-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.shot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.shot { position: relative; margin: 0; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: #fff; }
+.shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.shot figcaption { position: absolute; left: 4px; bottom: 4px; background: rgba(0,0,0,0.6); color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 6px; }
+.shot-x { position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(0,0,0,0.65); color: #fff; font-size: 16px; line-height: 1; cursor: pointer; }
+.review-list { padding-left: 1.4em; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.review-list li { display: flex; gap: 10px; align-items: flex-start; }
+.review-list .answer { color: var(--accent); margin-top: 2px; }
+.spinner { width: 42px; height: 42px; margin: 6px auto; border-radius: 50%; border: 4px solid var(--line); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* question text keeps its line breaks (assertion–reason, match-the-columns MCQs) */
+.q-item .q-body > p, .key-q { white-space: pre-line; }
+.shot-pdf { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 28px; color: #333; padding: 6px; text-align: center; }
+.shot-pdf span { font-size: 10px; word-break: break-all; line-height: 1.2; }

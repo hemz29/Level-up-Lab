@@ -20,13 +20,20 @@ import { Parent } from './screens/Parent';
 import { Report } from './screens/Report';
 import { Admin } from './screens/Admin';
 import { Worksheets } from './screens/Worksheets';
+import { PinGate } from './components/PinGate';
+import { AddChapter } from './screens/AddChapter';
 import { ChessRoom } from './screens/ChessRoom';
 import { RunnerRoom } from './screens/RunnerRoom';
 import { MusicRoom } from './screens/MusicRoom';
 import { ChildPicker, Consent, SignIn } from './screens/Auth';
 import { Celebration } from './components/Celebration';
 
-export type Screen = 'home' | 'plan' | 'session' | 'rooms' | 'art' | 'insights' | 'parent' | 'report-past' | 'admin' | 'worksheets' | 'music' | 'chess' | 'runner';
+if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('go') === 'add-chapter') {
+  try { localStorage.setItem('lul-go', 'add-chapter'); } catch { /* private mode */ }
+  window.history.replaceState(null, '', window.location.pathname);
+}
+
+export type Screen = 'home' | 'plan' | 'session' | 'rooms' | 'art' | 'insights' | 'parent' | 'report-past' | 'admin' | 'worksheets' | 'music' | 'chess' | 'runner' | 'add-chapter';
 
 const NAV: { id: Screen; label: string }[] = [
   { id: 'home', label: 'Home' },
@@ -140,6 +147,8 @@ function AppShell() {
   const screenKey = `screen:${account.childId}`;
   const [screen, setScreen] = useState<Screen>(() => {
     try {
+      // the QR code on the Parent page opens straight onto "Add a chapter"
+      if (localStorage.getItem('lul-go') === 'add-chapter') { localStorage.removeItem('lul-go'); return 'add-chapter'; }
       const v = localStorage.getItem(screenKey) as Screen | null;
       return v && ['home', 'session', 'plan', 'worksheets', 'rooms', 'insights', 'parent'].includes(v) ? v : 'home';
     } catch { return 'home'; }
@@ -185,6 +194,7 @@ function AppShell() {
         {screen === 'music' && <MusicRoom go={go} />}
         {screen === 'chess' && <ChessRoom go={go} />}
         {screen === 'runner' && <RunnerRoom go={go} />}
+        {screen === 'add-chapter' && <PinGate onCancel={() => go('home')}><AddChapter go={go} /></PinGate>}
         {screen === 'insights' && <Notebook />}
         {screen === 'worksheets' && <Worksheets />}
         {screen === 'parent' && <Parent go={go} />}

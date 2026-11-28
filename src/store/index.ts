@@ -1,3 +1,5 @@
+import type { ChapterBank } from '../data/questions/types';
+import type { PaperSpec } from '../engine/worksheet';
 import { create } from 'zustand';
 import type {
   SavedSong,
@@ -115,6 +117,8 @@ interface Actions {
   removeGalleryItem(id: string): void;
   markFeedback(weekStart: DateKey): void;
   savePaper(p: Omit<SavedPaper, 'id' | 'createdAt'>): string;
+  addCustomChapter(bank: ChapterBank, paper?: PaperSpec & { forSubject: string }): void;
+  removeCustomBank(id: string): void;
   setPaperScore(id: string, score?: number): void;
   removePaper(id: string): void;
   setSchoolName(name: string): void;
@@ -409,6 +413,11 @@ export const useStore = create<Store>()(
         recordSingingScore: (score) => update((s) => ({ singingBest: Math.max(s.singingBest ?? 0, score) })),
         togglePin: (id) => update((s) => ({ gallery: s.gallery.map((g) => (g.id === id ? { ...g, pinned: !g.pinned } : g)) })),
         removeGalleryItem: (id) => update((s) => ({ gallery: s.gallery.filter((g) => g.id !== id) })),
+        addCustomChapter: (bank, paper) => update((s) => ({
+          customBanks: [...(s.customBanks ?? []).filter((b) => b.id !== bank.id), bank],
+          customPapers: paper ? [...(s.customPapers ?? []).filter((p) => p.id !== paper.id), paper] : s.customPapers,
+        })),
+        removeCustomBank: (id) => update((s) => ({ customBanks: (s.customBanks ?? []).filter((b) => b.id !== id) })),
         savePaper: (p) => {
           const id = uid('paper');
           update((s) => ({ papers: [{ ...p, id, createdAt: new Date().toISOString() }, ...(s.papers ?? [])].slice(0, 100) }));

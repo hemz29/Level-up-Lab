@@ -83,6 +83,8 @@ export function mergeStates(newer: AppState, older: AppState): AppState {
     gallery: byId(newer.gallery, older.gallery),
     papers: byId(newer.papers, older.papers),
     songs: byId(newer.songs, older.songs),
+    customBanks: newer.customBanks || older.customBanks ? byId(newer.customBanks, older.customBanks) : undefined,
+    customPapers: newer.customPapers || older.customPapers ? byId(newer.customPapers, older.customPapers) : undefined,
     roomChoice: { ...older.roomChoice, ...newer.roomChoice },
     singingBest: Math.max(newer.singingBest ?? 0, older.singingBest ?? 0) || undefined,
     chessWins: Math.max(newer.chessWins ?? 0, older.chessWins ?? 0) || undefined,

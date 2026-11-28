@@ -7,6 +7,7 @@ const ROMAN = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'];
 const BIG_ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 const Lines = ({ n }: { n: number }) => (n > 0 ? <div className="answer-lines" aria-hidden="true">{Array.from({ length: n }, (_, i) => <span key={i} />)}</div> : null);
 const marksTag = (m: number) => <span className="q-marks">({m})</span>;
+const frac = (m: number) => (m === 0.5 ? '1/2' : String(m));
 const GRADE = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 
 /** A printable question paper (or its answer key), laid out like the school's paper. */
@@ -46,7 +47,7 @@ export function PaperView({ paper, schoolName, grade = 6, answerKey = false, ans
       {paper.sections.map((s, si) => (
         <section key={si} className="paper-section">
           {s.title && <h2>{s.title}</h2>}
-          {s.questions.map((q) => <Question key={q.number} q={q} answerKey={answerKey} space={space} mapInline={!paper.mapAtEnd} roman={paper.numbering === 'roman'} />)}
+          {s.questions.map((q) => <Question key={q.number} q={q} answerKey={answerKey} space={space} mapInline={!paper.mapAtEnd} roman={paper.numbering === 'roman' || paper.numbering === 'number'} arabic={paper.numbering === 'number'} />)}
         </section>
       ))}
 
@@ -62,15 +63,16 @@ export function PaperView({ paper, schoolName, grade = 6, answerKey = false, ans
   );
 }
 
-function Question({ q, answerKey, space, mapInline, roman }: { q: PaperQuestion; answerKey: boolean; space: boolean; mapInline: boolean; roman: boolean }) {
+function Question({ q, answerKey, space, mapInline, roman, arabic }: { q: PaperQuestion; answerKey: boolean; space: boolean; mapInline: boolean; roman: boolean; arabic?: boolean }) {
   const each = q.marksEach ?? (q.items.length && q.items.every((i) => i.marks === q.items[0].marks) ? q.items[0].marks : undefined);
   return (
     <div className="paper-q">
       {roman ? (
         <div className="q-head roman">
-          <span className="q-num">{BIG_ROMAN[q.number - 1]}.</span>
+          <span className="q-num">{arabic ? q.number : BIG_ROMAN[q.number - 1]}.</span>
           <span className="q-heading">{q.heading}</span>
-          {!q.pictures && <span className="q-marks">({each ? `${each}x${q.items.length}=${q.marks}` : q.marks})</span>}
+          {!q.pictures && <span className="q-marks">({each ? `${frac(each)}x${q.items.length}=${q.marks}` : q.marks})</span>}
+          {q.pictures && arabic && <span className="q-marks">({q.pictures.length > 1 ? `${frac(q.marks / q.pictures.length)}x${q.pictures.length}=` : ''}{q.marks})</span>}
         </div>
       ) : (
         <>

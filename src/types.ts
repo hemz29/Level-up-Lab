@@ -1,3 +1,6 @@
+import type { ChapterBank } from './data/questions/types';
+import type { PaperSpec } from './engine/worksheet';
+
 export type DateKey = string; // YYYY-MM-DD in local time
 
 export type WorldId = 'emberwick' | 'lumenwood' | 'drift';
@@ -207,6 +210,8 @@ export interface AppState {
   singingBest?: number; // best warm-up score (0..5)
   roomChoice?: Record<DateKey, string>;
   chessWins?: number;
-  runnerBest?: number; // the one room picked for each day
+  runnerBest?: number;
+  customBanks?: ChapterBank[]; // chapters made from photos (Parent → Add a chapter)
+  customPapers?: (PaperSpec & { forSubject: string })[]; // school paper layouts read from photos // the one room picked for each day
   activeBlock?: ActiveBlock;
 }

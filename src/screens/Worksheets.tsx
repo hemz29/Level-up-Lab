@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../store';
-import { BANKS, banksBySubject } from '../data/questions';
+import { allBanks, banksBySubject } from '../data/questions';
 import { generatePaper, newSeed, paperSpecMarks, paperSpecs, type Paper } from '../engine/worksheet';
 import { PaperView } from '../components/PaperView';
 import { hashPin } from '../lib/pin';
@@ -17,11 +17,16 @@ const BLURB: Record<string, string> = {
 
 export function Worksheets() {
   const s = useStore();
-  const specs = paperSpecs();
-  const subjects = banksBySubject();
-  const [specId, setSpecId] = useState('unit-test');
-  const [subjectId, setSubjectId] = useState(subjects[0]?.subjectId);
-  const [bankIds, setBankIds] = useState<string[]>(() => subjects[0]?.banks.map((b) => b.id) ?? []);
+  const subjects = banksBySubject(s.customBanks);
+  // a chapter just added from photos opens on its own subject and school format
+  const wanted = (() => { try { const v = sessionStorage.getItem('lul-ws-subject'); sessionStorage.removeItem('lul-ws-subject'); return v; } catch { return null; } })();
+  const first = subjects.find((x) => x.subjectId === wanted) ?? subjects[0];
+  const [subjectId, setSubjectId] = useState(first?.subjectId);
+  const schoolPapers = (s.customPapers ?? []).filter((p) => p.forSubject === subjectId);
+  const specs = [...schoolPapers, ...paperSpecs()];
+  const [specIdRaw, setSpecId] = useState(() => (s.customPapers ?? []).find((p) => p.forSubject === first?.subjectId)?.id ?? 'unit-test');
+  const specId = specs.some((x) => x.id === specIdRaw) ? specIdRaw : 'unit-test';
+  const [bankIds, setBankIds] = useState<string[]>(() => first?.banks.map((b) => b.id) ?? []);
   const [open, setOpen] = useState<SavedPaper | null>(null);
 
   const subject = subjects.find((x) => x.subjectId === subjectId);
@@ -31,7 +36,7 @@ export function Worksheets() {
 
   const create = () => {
     const seed = newSeed();
-    const banks = BANKS.filter((b) => bankIds.includes(b.id));
+    const banks = allBanks(s.customBanks).filter((b) => bankIds.includes(b.id));
     const paper = generatePaper(spec, banks, seed);
     const id = s.savePaper({ specId, title: paper.title, subject: paper.subject, bankIds, seed, marks: paper.marks });
     play('unlock');
@@ -53,7 +58,7 @@ export function Worksheets() {
               <span className="paper-type-icon" aria-hidden="true">{ICONS[p.id] ?? '📄'}</span>
               <strong>{p.title}</strong>
               <span className="small">{paperSpecMarks(p)} marks{p.minutes ? ` · ${p.minutes} min` : ''}</span>
-              <span className="small muted">{BLURB[p.id] ?? ''}</span>
+              <span className="small muted">{p.forSubject ? 'Your school\'s format, read from your photo.' : BLURB[p.id] ?? ''}</span>
             </button>
           ))}
         </div>
@@ -64,7 +69,11 @@ export function Worksheets() {
         {subjects.length > 1 && (
           <div className="tabs">
             {subjects.map((x) => (
-              <button key={x.subjectId} className={subjectId === x.subjectId ? 'on' : ''} onClick={() => { setSubjectId(x.subjectId); setBankIds(x.banks.map((b) => b.id)); }}>{x.subject}</button>
+              <button key={x.subjectId} className={subjectId === x.subjectId ? 'on' : ''} onClick={() => {
+                setSubjectId(x.subjectId); setBankIds(x.banks.map((b) => b.id));
+                const own = (s.customPapers ?? []).find((p) => p.forSubject === x.subjectId);
+                if (own) setSpecId(own.id);
+              }}>{x.subject}</button>
             ))}
           </div>
         )}
@@ -77,7 +86,7 @@ export function Worksheets() {
             </label>
           ))}
         </div>
-        <p className="muted small">More chapters appear here as their textbook pages are added.</p>
+        <p className="muted small">Add more chapters from your phone: Parent → Add a chapter.</p>
       </div>
 
       <div className="card row wrap">
@@ -108,8 +117,8 @@ export function Worksheets() {
 
 function PaperScreen({ saved, onBack, onNew }: { saved: SavedPaper; onBack: () => void; onNew: (p: SavedPaper) => void }) {
   const s = useStore();
-  const spec = paperSpecs().find((x) => x.id === saved.specId)!;
-  const banks = BANKS.filter((b) => saved.bankIds.includes(b.id));
+  const spec = [...(s.customPapers ?? []), ...paperSpecs()].find((x) => x.id === saved.specId) ?? paperSpecs().find((x) => x.id === 'practice')!;
+  const banks = allBanks(s.customBanks).filter((b) => saved.bankIds.includes(b.id));
   const paper: Paper = useMemo(() => generatePaper(spec, banks, saved.seed), [saved.seed, saved.specId, saved.bankIds.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const current = (s.papers ?? []).find((p) => p.id === saved.id) ?? saved;
   const [showKey, setShowKey] = useState(false);

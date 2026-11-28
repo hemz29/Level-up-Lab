@@ -1,0 +1,237 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useStore } from '../store';
+import { banksBySubject } from '../data/questions';
+import type { BankQuestion, ChapterBank, QType } from '../data/questions/types';
+import { paperSpecMarks, type PaperSpec } from '../engine/worksheet';
+import { authHeader, cloudEnabled } from '../lib/supabase';
+import {
+  compressPhoto, fitPhotos, MAX_UPLOAD_BYTES, questionLine, slug, toBank, toPaper, typeGroups, TYPE_LABEL,
+  type BankJson, type LayoutJson, type Photo,
+} from '../lib/chapterImport';
+import { play } from '../lib/sound';
+import type { Screen } from '../App';
+
+type Status = 'pick' | 'working' | 'review' | 'saved';
+interface Shots { files: File[]; photos: Photo[] }
+const NEW = '__new__';
+
+async function call<T>(body: Record<string, unknown>, pin: string): Promise<T> {
+  const res = await fetch('/api/generate-chapter', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(await authHeader()), ...(pin ? { 'x-generator-pin': pin } : {}) },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error ?? (res.status === 413 ? 'The photos are too big to send in one go. Use fewer pages.' : res.status === 504 ? 'This took too long. Try fewer pages at a time.' : `Server said ${res.status}`));
+  return json as T;
+}
+
+function PhotoPicker({ label, hint, shots, onChange }: { label: string; hint: string; shots: Shots; onChange: (s: Shots) => void }) {
+  const camera = useRef<HTMLInputElement>(null);
+  const gallery = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const add = async (list: FileList | null) => {
+    if (!list?.length) return;
+    setBusy(true);
+    const files = [...list];
+    const photos = await Promise.all(files.map((f) => compressPhoto(f)));
+    onChange({ files: [...shots.files, ...files], photos: [...shots.photos, ...photos] });
+    setBusy(false);
+  };
+  const remove = (i: number) => onChange({ files: shots.files.filter((_, k) => k !== i), photos: shots.photos.filter((_, k) => k !== i) });
+  return (
+    <div className="card stack">
+      <h2>{label}</h2>
+      <p className="muted small">{hint}</p>
+      <div className="row wrap">
+        <button className="btn primary" onClick={() => camera.current?.click()} disabled={busy}>📷 Take a photo</button>
+        <button className="btn" onClick={() => gallery.current?.click()} disabled={busy}>🖼️ Choose photos or PDF</button>
+        <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void add(e.target.files); e.target.value = ''; }} />
+        <input ref={gallery} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = ''; }} />
+        {busy && <span className="muted small">Adding…</span>}
+      </div>
+      {shots.photos.length > 0 && (
+        <div className="shot-grid">
+          {shots.photos.map((p, i) => (
+            <figure key={p.id} className="shot">
+              {p.preview ? <img src={p.preview} alt={`Photo ${i + 1}`} /> : <div className="shot-pdf" title={p.name}>📄<span>{p.name}</span></div>}
+              <figcaption>{i + 1}</figcaption>
+              <button className="shot-x" aria-label={`Remove photo ${i + 1}`} onClick={() => remove(i)}>×</button>
+            </figure>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AddChapter({ go }: { go: (s: Screen) => void }) {
+  const s = useStore();
+  const subjects = useMemo(() => banksBySubject(s.customBanks), [s.customBanks]);
+  const [chapter, setChapter] = useState<Shots>({ files: [], photos: [] });
+  const [paper, setPaper] = useState<Shots>({ files: [], photos: [] });
+  const [subjectId, setSubjectId] = useState<string>(NEW);
+  const [newSubject, setNewSubject] = useState('');
+  const [grade, setGrade] = useState(6);
+  const [pin, setPin] = useState(() => { try { return localStorage.getItem('lul-generator-pin') ?? ''; } catch { return ''; } });
+  const [status, setStatus] = useState<Status>('pick');
+  const [step, setStep] = useState('');
+  const [err, setErr] = useState('');
+  const [bank, setBank] = useState<ChapterBank | null>(null);
+  const [spec, setSpec] = useState<(PaperSpec & { forSubject: string }) | null>(null);
+  const [showAnswers, setShowAnswers] = useState(false);
+  const started = useRef(0);
+  const [, tick] = useState(0);
+
+  useEffect(() => {
+    if (status !== 'working') return;
+    const t = setInterval(() => tick((x) => x + 1), 1000);
+    let lock: { release(): Promise<void> } | null = null;
+    (navigator as Navigator & { wakeLock?: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => undefined);
+    return () => { clearInterval(t); void lock?.release(); };
+  }, [status]);
+
+  const subjectName = subjectId === NEW ? newSubject.trim() : subjects.find((x) => x.subjectId === subjectId)?.subject ?? '';
+  const canGo = chapter.photos.length > 0 && !!subjectName && (cloudEnabled || !!pin);
+
+  const make = async () => {
+    setErr(''); setStatus('working'); started.current = Date.now();
+    try { if (pin) localStorage.setItem('lul-generator-pin', pin); } catch { /* ignore */ }
+    try {
+      const sid = subjectId === NEW ? slug(subjectName) : subjectId;
+      let layout: LayoutJson | null = null;
+      if (paper.photos.length) {
+        setStep('Reading the question paper…');
+        const photos = await fitPhotos(paper.files, paper.photos);
+        layout = (await call<{ layout: LayoutJson }>({ step: 'layout', images: photos.map(({ media_type, data }) => ({ media_type, data })) }, pin)).layout;
+        if (layout.grade) setGrade(layout.grade);
+      }
+      const photos = await fitPhotos(chapter.files, chapter.photos);
+      if (photos.reduce((a, p) => a + p.bytes, 0) > MAX_UPLOAD_BYTES) throw new Error('That is a lot of pages for one go. Split the chapter into two halves and add each one.');
+      setStep('Writing questions from the chapter… (usually 1–3 minutes)');
+      const groups = typeGroups(layout);
+      const images = photos.map(({ media_type, data }) => ({ media_type, data }));
+      const parts = await Promise.all(groups.map((types) => call<{ bank: BankJson }>({ step: 'questions', images, types, layout, subject: subjectName, grade: layout?.grade ?? grade }, pin).then((r) => r.bank)));
+      const b = toBank(parts, sid, subjectName, layout?.grade ?? grade);
+      if (!b.questions.length) throw new Error('No usable questions came back. Try clearer photos.');
+      setBank(b);
+      setSpec(layout ? toPaper(layout, sid) : null);
+      setStatus('review');
+      play('unlock');
+    } catch (e) {
+      setErr((e as Error).message);
+      setStatus('pick');
+    }
+  };
+
+  const drop = (id: string) => setBank((b) => (b ? { ...b, questions: b.questions.filter((q) => q.id !== id) } : b));
+  const save = () => {
+    if (!bank) return;
+    s.addCustomChapter(bank, spec ?? undefined);
+    try { sessionStorage.setItem('lul-ws-subject', bank.subjectId); } catch { /* ignore */ }
+    setStatus('saved');
+    play('sparkle');
+  };
+
+  if (status === 'saved' && bank) {
+    return (
+      <div className="page">
+        <div className="card narrow center stack">
+          <h1>✅ Chapter added</h1>
+          <p><strong>{bank.chapter}</strong> ({bank.subject}) has {bank.questions.length} questions{spec ? `, and papers can now be made in the "${spec.title}" format` : ''}.</p>
+          <div className="row center-row wrap">
+            <button className="btn primary big" onClick={() => go('worksheets')}>Make a worksheet</button>
+            <button className="btn" onClick={() => { setChapter({ files: [], photos: [] }); setPaper({ files: [], photos: [] }); setBank(null); setSpec(null); setStatus('pick'); }}>Add another chapter</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === 'review' && bank) {
+    const byType = new Map<QType, BankQuestion[]>();
+    for (const q of bank.questions) byType.set(q.type, [...(byType.get(q.type) ?? []), q]);
+    return (
+      <div className="page">
+        <h1>Check the questions</h1>
+        <div className="card stack">
+          <p><strong>{bank.chapter}</strong> · {bank.subject} · {bank.questions.length} questions{bank.pages ? ` · pp. ${bank.pages}` : ''}</p>
+          {spec
+            ? <p className="small">Paper format: <strong>{spec.title}</strong>, {paperSpecMarks(spec)} marks, {spec.sections.reduce((a, x) => a + x.questions.length, 0)} questions. {spec.sections.flatMap((x) => x.questions.map((q) => q.heading)).join(' · ')}</p>
+            : <p className="small muted">No question paper photo, so this chapter uses the app's standard Practice and Unit Test layouts.</p>}
+          <p className="small muted">Remove anything that looks wrong, then save. Raaga never sees this screen.</p>
+          <div className="row wrap">
+            <label className="switch small"><input type="checkbox" checked={showAnswers} onChange={(e) => setShowAnswers(e.target.checked)} /> Show answers</label>
+            <button className="btn primary big" onClick={save}>Save chapter</button>
+            <button className="btn ghost" onClick={() => setStatus('pick')}>Back</button>
+          </div>
+        </div>
+        {[...byType.entries()].map(([type, qs]) => (
+          <div key={type} className="card">
+            <h3>{TYPE_LABEL[type]} <span className="muted small">({qs.length})</span></h3>
+            <ol className="review-list">
+              {qs.map((q) => {
+                const l = questionLine(q);
+                return (
+                  <li key={q.id}>
+                    <div className="grow">
+                      <div>{l.text}</div>
+                      {showAnswers && <div className="small answer">✓ {l.answer}</div>}
+                    </div>
+                    <button className="btn ghost small" aria-label="Remove this question" onClick={() => drop(q.id)}>Remove</button>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        ))}
+        <div className="row"><button className="btn primary big" onClick={save}>Save chapter</button></div>
+      </div>
+    );
+  }
+
+  const secs = Math.round((Date.now() - started.current) / 1000);
+  return (
+    <div className="page">
+      <div className="row between wrap">
+        <h1>Add a chapter</h1>
+        <button className="btn ghost" onClick={() => go('parent')}>Back</button>
+      </div>
+      <p className="muted">Photograph the textbook chapter and the school's question paper. Claude writes a question bank and copies the paper's format, then you check it before it's saved.</p>
+
+      {status === 'working' ? (
+        <div className="card center stack">
+          <div className="spinner" aria-hidden="true" />
+          <h2>{step}</h2>
+          <p className="muted">{secs}s · Keep this screen open.</p>
+        </div>
+      ) : (
+        <>
+          <div className="card stack">
+            <h2>Subject</h2>
+            <div className="row wrap">
+              <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} aria-label="Subject">
+                {subjects.map((x) => <option key={x.subjectId} value={x.subjectId}>{x.subject}</option>)}
+                <option value={NEW}>New subject…</option>
+              </select>
+              {subjectId === NEW && <input value={newSubject} onChange={(e) => setNewSubject(e.target.value)} placeholder="e.g. Biology" maxLength={40} aria-label="New subject name" />}
+              <label className="row small">Grade <input type="number" min={1} max={12} value={grade} onChange={(e) => setGrade(+e.target.value || 6)} style={{ width: 64 }} /></label>
+            </div>
+          </div>
+          <PhotoPicker label="1. Chapter pages" hint="Every page of the chapter, including the exercises at the end. Hold the phone flat over the page, in good light." shots={chapter} onChange={setChapter} />
+          <PhotoPicker label="2. Question paper (optional)" hint="All pages of a school test paper for this subject. Worksheets will copy its sections, headings and marks. Skip it to use the usual layouts." shots={paper} onChange={setPaper} />
+          {!cloudEnabled && (
+            <div className="card row wrap">
+              <label className="field inline grow"><span>Chapter PIN (the GENERATOR_PIN set in Vercel)</span><input type="password" value={pin} onChange={(e) => setPin(e.target.value)} /></label>
+            </div>
+          )}
+          {err && <p className="error">{err}</p>}
+          <div className="row wrap">
+            <button className="btn primary big" disabled={!canGo} onClick={make}>✨ Make questions</button>
+            <span className="muted small">{chapter.photos.length} chapter photo{chapter.photos.length === 1 ? '' : 's'}{paper.photos.length ? `, ${paper.photos.length} paper photo${paper.photos.length === 1 ? '' : 's'}` : ''}. Uses a little of your Anthropic credit (roughly $0.50–0.80 a chapter).</span>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

@@ -3,7 +3,7 @@
  * Every item carries the page it comes from, so answer keys can say where to look.
  * Questions and passages are written fresh from the chapter's facts (not copied text).
  */
-export type QType = 'mcq' | 'fill' | 'name' | 'define' | 'match' | 'reason' | 'difference' | 'short' | 'long' | 'passage' | 'stimulus' | 'picture';
+export type QType = 'mcq' | 'fill' | 'analogy' | 'name' | 'define' | 'match' | 'reason' | 'difference' | 'short' | 'long' | 'passage' | 'stimulus' | 'picture';
 
 interface Base {
   id: string;
@@ -14,6 +14,8 @@ interface Base {
 
 export interface McqQ extends Base { type: 'mcq'; q: string; options: [string, string, string, string]; correct: 0 | 1 | 2 | 3 }
 export interface FillQ extends Base { type: 'fill'; q: string; answer: string } // q contains one or more "_____"
+/** "Complete the analogy": q is like "Oval : Chlamydomonas :: Cylindrical : _____" */
+export interface AnalogyQ extends Base { type: 'analogy'; q: string; answer: string }
 export interface NameQ extends Base { type: 'name'; q: string; answer: string }
 export interface DefineQ extends Base { type: 'define'; term: string; answer: string }
 export interface MatchQ extends Base { type: 'match'; q: string; left: string; right: string; pairs: [string, string][] }
@@ -42,7 +44,7 @@ export interface PictureQ extends Base {
   parts: { q: string; answer: string; marks: number }[];
 }
 
-export type BankQuestion = McqQ | FillQ | NameQ | DefineQ | MatchQ | ReasonQ | DifferenceQ | ShortQ | LongQ | PassageQ | StimulusQ | PictureQ;
+export type BankQuestion = McqQ | FillQ | AnalogyQ | NameQ | DefineQ | MatchQ | ReasonQ | DifferenceQ | ShortQ | LongQ | PassageQ | StimulusQ | PictureQ;
 
 export interface MapFeature {
   id: string;

@@ -77,7 +77,7 @@ export function Consent({ userId, onDone, onSignOut }: { userId: string; onDone:
       <Brand />
       <div className="card narrow stack">
         <h2>Before your child starts</h2>
-        <p>Level-Up Lab is a study coach. It doesn't teach content or show ads, and it doesn't use AI. Here's what it keeps so your child's progress is there on any device:</p>
+        <p>Level-Up Lab is a study coach. It doesn't teach content or show ads, and your child's notes and answers are never sent to an AI. (Parents can choose to send textbook photos to Claude to make worksheets.) Here's what it keeps so your child's progress is there on any device:</p>
         <ul>
           <li><strong>Your email</strong>, to sign in and to receive the daily report your child chooses to send.</li>
           <li><strong>Your child's nickname</strong> (no surname, school or photo needed).</li>
