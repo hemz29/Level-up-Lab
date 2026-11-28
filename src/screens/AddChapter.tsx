@@ -6,7 +6,7 @@ import type { BankQuestion, ChapterBank, QType } from '../data/questions/types';
 import { paperSpecMarks, type PaperSpec } from '../engine/worksheet';
 import { authHeader } from '../lib/supabase';
 import {
-  compressPhoto, fitPhotos, MAX_UPLOAD_BYTES, questionLine, slug, toBank, toPaper, typeGroups, TYPE_LABEL,
+  compressPhoto, fitPhotos, MAX_UPLOAD_BYTES, questionLine, shortfall, slug, toBank, toPaper, typeGroups, TYPE_LABEL,
   type BankJson, type LayoutJson, type Photo,
 } from '../lib/chapterImport';
 import { play } from '../lib/sound';
@@ -90,6 +90,8 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
   const [err, setErr] = useState('');
   const [bank, setBank] = useState<ChapterBank | null>(null);
   const [spec, setSpec] = useState<(PaperSpec & { forSubject: string }) | null>(null);
+  // the paper this chapter must fill: from the photo, or the subject's saved school format
+  const [checkSpec, setCheckSpec] = useState<PaperSpec | null>(null);
   const [showAnswers, setShowAnswers] = useState(false);
   const started = useRef(0);
   const [, tick] = useState(0);
@@ -186,10 +188,20 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
       const groups = typeGroups(layout);
       const images = [...fromPhone(remoteChapter), ...photos.map(({ media_type, data }) => ({ media_type, data }))];
       const parts = await Promise.all(groups.map((types) => call<{ bank: BankJson }>({ step: 'questions', images, types, layout, subject: subjectName, grade: layout?.grade ?? grade }, pin).then((r) => r.bank)));
-      const b = toBank(parts, sid, subjectName, layout?.grade ?? grade);
+      let b = toBank(parts, sid, subjectName, layout?.grade ?? grade);
       if (!b.questions.length) throw new Error('No usable questions came back. Try clearer photos.');
+      const paperSpec = layout ? toPaper(layout, sid) : (s.customPapers ?? []).find((p) => p.forSubject === sid) ?? null;
+      // make sure every section of the school paper can be filled; if not, ask for more of what's missing
+      const gaps = paperSpec ? shortfall(paperSpec, b) : [];
+      const missing = [...new Set(gaps.flatMap((g) => g.types))];
+      if (missing.length) {
+        setStep(`Writing a few more questions for: ${gaps.map((g) => g.heading.replace(/[:.]$/, '')).join(', ')}…`);
+        const extra = await call<{ bank: BankJson }>({ step: 'questions', images, types: missing, layout: layout ?? paperSpec, subject: subjectName, grade: layout?.grade ?? grade }, pin).then((r) => r.bank).catch(() => null);
+        if (extra) b = { ...toBank([...parts, extra], sid, subjectName, layout?.grade ?? grade), id: b.id };
+      }
       setBank(b);
       setSpec(layout ? toPaper(layout, sid) : null);
+      setCheckSpec(paperSpec);
       setStatus('review');
       play('unlock');
     } catch (e) {
@@ -237,6 +249,12 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
           {spec
             ? <p className="small">Paper format: <strong>{spec.title}</strong>, {paperSpecMarks(spec)} marks, {spec.sections.reduce((a, x) => a + x.questions.length, 0)} questions. {spec.sections.flatMap((x) => x.questions.map((q) => q.heading)).join(' · ')}</p>
             : <p className="small muted">No question paper photo, so this chapter uses the app's standard Practice and Unit Test layouts.</p>}
+          {checkSpec && (() => {
+            const gaps = shortfall(checkSpec, bank);
+            return gaps.length
+              ? <p className="error small">⚠️ Not enough questions yet for a full {paperSpecMarks(checkSpec)}-mark paper: {gaps.map((g) => `${g.heading.replace(/[:.]$/, '')} (${g.have} of ${g.need} marks)`).join('; ')}. Add the pages that cover these and make the chapter again.</p>
+              : <p className="small"><strong>✓ Enough questions for a full {paperSpecMarks(checkSpec)}-mark paper</strong> (and many different versions of it).</p>;
+          })()}
           <p className="small muted">Remove anything that looks wrong, then save. Raaga never sees this screen.</p>
           <div className="row wrap">
             <label className="switch small"><input type="checkbox" checked={showAnswers} onChange={(e) => setShowAnswers(e.target.checked)} /> Show answers</label>

@@ -1,5 +1,5 @@
 import type { BankQuestion, ChapterBank, QType } from '../data/questions/types';
-import type { PaperSpec, QuestionSpec, SectionSpec } from '../engine/worksheet';
+import { generatePaper, specMarks, type PaperSpec, type QuestionSpec, type SectionSpec } from '../engine/worksheet';
 
 /** A page to send: a shrunk photo, or a PDF sent as it is (Claude reads PDFs directly). */
 export interface Photo { id: string; media_type: 'image/jpeg' | 'application/pdf'; data: string; preview: string; bytes: number; name: string }
@@ -170,4 +170,20 @@ export function questionLine(q: BankQuestion): { text: string; answer: string } 
     case 'short': case 'long': return { text: `${q.q} [${q.marks}]`, answer: q.answer };
     default: return { text: q.q, answer: q.answer };
   }
+}
+
+/** Sections of the school paper that this chapter can't fill yet, with the question types they need. */
+export function shortfall(spec: PaperSpec, bank: ChapterBank): { heading: string; types: string[]; have: number; need: number }[] {
+  const paper = generatePaper(spec, [bank], 1);
+  const got = new Map<string, number>();
+  for (const q of paper.sections.flatMap((s) => s.questions)) got.set(q.heading, (got.get(q.heading) ?? 0) + q.marks);
+  const out: { heading: string; types: string[]; have: number; need: number }[] = [];
+  for (const q of spec.sections.flatMap((s) => s.questions)) {
+    const need = specMarks(q);
+    const have = [...got.entries()].find(([h]) => h === q.heading || h.startsWith(`${q.heading} `))?.[1] ?? 0;
+    if (have >= need) continue;
+    const types = q.kind === 'pick' ? q.types : q.kind === 'match' || q.kind === 'table' ? ['match'] : q.kind === 'structured' || q.kind === 'map' ? [] : [q.kind];
+    out.push({ heading: q.heading, types, have, need });
+  }
+  return out;
 }

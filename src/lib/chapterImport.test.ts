@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toBank, toPaper, typeGroups, type BankJson, type LayoutJson } from './chapterImport';
+import { shortfall, toBank, toPaper, typeGroups, type BankJson, type LayoutJson } from './chapterImport';
 import { generatePaper, paperSpecMarks } from '../engine/worksheet';
 
 // the layout of a Grade 6 Biology Unit Test (25 marks), as the layout step describes it
@@ -75,5 +75,13 @@ describe('a chapter made from photos', () => {
     const bank = toBank([loose], 'biology', 'Biology', 6);
     expect(bank.questions.map((q) => q.type)).toEqual(['name', 'match', 'difference']);
     expect(bank.questions.map((q) => q.page)).toEqual([31, 32, [33, 34]]);
+  });
+
+  it('says whether a chapter can fill the whole 25-mark paper', () => {
+    const spec = toPaper(layout, 'biology');
+    expect(shortfall(spec, toBank([objective, written], 'biology', 'Biology', 6))).toEqual([]);
+    const noDiagrams = { ...written, questions: written.questions.filter((q) => q.type !== 'picture') };
+    const gaps = shortfall(spec, toBank([objective, noDiagrams], 'biology', 'Biology', 6));
+    expect(gaps).toEqual([{ heading: 'Study the diagrams given below and answer the following questions.', types: ['picture'], have: 0, need: 4 }]);
   });
 });
