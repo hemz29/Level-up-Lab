@@ -3,6 +3,7 @@
 //   upload (phone, token)        -> stores one photo in the owner's Anthropic file storage (expires in 24 h)
 //   list   (computer, token)     -> the photos the phone has sent so far
 //   delete (computer, token)     -> removes this pairing's photos (after the chapter is saved, or one photo)
+//   recover / purge (computer)   -> finds / removes photos from earlier pairings, e.g. after a page reload
 // Nothing is kept by Level-Up Lab itself; the files are deleted once used and expire on their own anyway.
 import Anthropic, { toFile } from '@anthropic-ai/sdk';
 import { handle, newSnapToken, requireGenerator, snapSession, type Req, type Res } from './_lib.js';
@@ -13,18 +14,19 @@ const TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png',
 interface Body { action?: unknown; token?: unknown; kind?: unknown; media_type?: unknown; data?: unknown; ids?: unknown }
 interface SnapFile { id: string; kind: 'chapter' | 'paper'; media_type: string; created_at: string }
 
-async function sessionFiles(client: Anthropic, sid: string): Promise<SnapFile[]> {
-  const prefix = `lul-${sid}-`;
-  const out: SnapFile[] = [];
+/** Phone photos in file storage, for one pairing (sid) or, with no sid, every pairing. */
+async function phoneFiles(client: Anthropic, sid?: string): Promise<(SnapFile & { sid: string })[]> {
+  const out: (SnapFile & { sid: string })[] = [];
   let seen = 0;
   for await (const f of client.files.list({ limit: 100 })) {
     if (++seen > 1000) break;
-    if (!f.filename.startsWith(prefix)) continue;
-    const kind = f.filename.slice(prefix.length).startsWith('paper') ? 'paper' : 'chapter';
-    out.push({ id: f.id, kind, media_type: f.mime_type, created_at: f.created_at });
+    const m = /^lul-([0-9a-f]{24})-(chapter|paper)-/.exec(f.filename);
+    if (!m || (sid && m[1] !== sid)) continue;
+    out.push({ id: f.id, sid: m[1], kind: m[2] as SnapFile['kind'], media_type: f.mime_type, created_at: f.created_at });
   }
   return out.sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
 }
+const sessionFiles = (client: Anthropic, sid: string) => phoneFiles(client, sid);
 
 export default async function handler(req: Req, res: Res) {
   await handle(res, async () => {
@@ -36,6 +38,18 @@ export default async function handler(req: Req, res: Res) {
     if (body?.action === 'start') {
       await requireGenerator(req);
       return { token: newSnapToken().token };
+    }
+    // photos a phone sent under an earlier pairing (e.g. the computer's page was reloaded)
+    if (body?.action === 'recover') {
+      await requireGenerator(req);
+      return { files: await phoneFiles(client) };
+    }
+    if (body?.action === 'purge') {
+      await requireGenerator(req);
+      const ids = new Set(Array.isArray(body.ids) ? body.ids.map(String) : []);
+      const doomed = (await phoneFiles(client)).filter((f) => ids.has(f.id));
+      await Promise.all(doomed.map((f) => client.files.delete(f.id).catch(() => undefined)));
+      return { deleted: doomed.length };
     }
     const sid = snapSession(body?.token);
 

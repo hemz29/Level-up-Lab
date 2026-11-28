@@ -93,42 +93,67 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
   const [showAnswers, setShowAnswers] = useState(false);
   const started = useRef(0);
   const [, tick] = useState(0);
-  // phone pairing: a QR code whose link lets the phone send photos here
-  const [token, setToken] = useState('');
+  // phone pairing: a QR code whose link lets the phone send photos here. The link is remembered,
+  // so reloading this page (e.g. when an app update arrives) keeps the photos already sent.
+  const [token, setTokenState] = useState(() => {
+    try {
+      const t = localStorage.getItem('lul-snap-token') ?? '';
+      return Number(t.split('.')[1]) > Date.now() + 10 * 60_000 ? t : '';
+    } catch { return ''; }
+  });
+  const setToken = (t: string) => { setTokenState(t); try { if (t) localStorage.setItem('lul-snap-token', t); else localStorage.removeItem('lul-snap-token'); } catch { /* ignore */ } };
   const [qr, setQr] = useState('');
   const [pairErr, setPairErr] = useState('');
-  const [remote, setRemote] = useState<Remote[]>([]);
+  const [session, setSession] = useState<Remote[]>([]);
+  // photos sent under an earlier link, offered back so nothing has to be photographed again
+  const [waiting, setWaiting] = useState<Remote[]>([]);
+  const [adopted, setAdopted] = useState<Remote[]>([]);
+  const remote = [...adopted, ...session.filter((r) => !adopted.some((a) => a.id === r.id))];
   const remoteChapter = remote.filter((r) => r.kind === 'chapter');
   const remotePaper = remote.filter((r) => r.kind === 'paper');
+  const sid = token.split('.')[0];
 
   useEffect(() => {
     if (status !== 'pick' || token) return;
     let gone = false;
-    const t0 = setTimeout(() => {
-      call<{ token: string }>({ action: 'start' }, pin, '/api/snap')
-        .then(async ({ token: t }) => {
-          if (gone) return;
-          setToken(t); setPairErr('');
-          setQr(await QRCode.toDataURL(`${window.location.origin}/snap?t=${encodeURIComponent(t)}`, { margin: 1, width: 360 }));
-        })
-        .catch((e) => { if (!gone) setPairErr((e as Error).message); });
-    }, 0);
-    return () => { gone = true; clearTimeout(t0); };
-  }, [status, token, pin]);
+    call<{ token: string }>({ action: 'start' }, pin, '/api/snap')
+      .then(({ token: t }) => { if (!gone) { setToken(t); setPairErr(''); } })
+      .catch((e) => { if (!gone) setPairErr((e as Error).message); });
+    return () => { gone = true; };
+  }, [status, token, pin]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!token) { setQr(''); return; }
+    void QRCode.toDataURL(`${window.location.origin}/snap?t=${encodeURIComponent(token)}`, { margin: 1, width: 360 }).then(setQr);
+  }, [token]);
 
   useEffect(() => {
     if (!token || status !== 'pick') return;
     let gone = false;
     const poll = () => call<{ files: Remote[] }>({ action: 'list', token }, pin, '/api/snap')
-      .then((r) => { if (!gone) setRemote(r.files); })
+      .then((r) => { if (!gone) setSession(r.files); })
       .catch(() => undefined);
     void poll();
     const t = setInterval(poll, 3000);
     return () => { gone = true; clearInterval(t); };
   }, [token, status, pin]);
 
+  useEffect(() => {
+    if (!sid || status !== 'pick') return;
+    let gone = false;
+    call<{ files: (Remote & { sid: string })[] }>({ action: 'recover' }, pin, '/api/snap')
+      .then((r) => { if (!gone) setWaiting(r.files.filter((f) => f.sid !== sid && !adopted.some((a) => a.id === f.id))); })
+      .catch(() => undefined);
+    return () => { gone = true; };
+  }, [sid, status]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const removeRemote = (id: string) => {
-    setRemote((xs) => xs.filter((x) => x.id !== id));
+    if (adopted.some((a) => a.id === id)) {
+      setAdopted((xs) => xs.filter((x) => x.id !== id));
+      void call({ action: 'purge', ids: [id] }, pin, '/api/snap').catch(() => undefined);
+      return;
+    }
+    setSession((xs) => xs.filter((x) => x.id !== id));
     void call({ action: 'delete', token, ids: [id] }, pin, '/api/snap').catch(() => undefined);
   };
 
@@ -179,7 +204,8 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
     s.addCustomChapter(bank, spec ?? undefined);
     // the phone's photos have done their job: remove them from file storage
     if (token) void call({ action: 'delete', token }, pin, '/api/snap').catch(() => undefined);
-    setToken(''); setQr(''); setRemote([]);
+    if (adopted.length) void call({ action: 'purge', ids: adopted.map((a) => a.id) }, pin, '/api/snap').catch(() => undefined);
+    setToken(''); setSession([]); setAdopted([]);
     try { sessionStorage.setItem('lul-ws-subject', bank.subjectId); } catch { /* ignore */ }
     setStatus('saved');
     play('sparkle');
@@ -270,6 +296,13 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
               <label className="row small">Grade <input type="number" min={1} max={12} value={grade} onChange={(e) => setGrade(+e.target.value || 6)} style={{ width: 64 }} /></label>
             </div>
           </div>
+          {waiting.length > 0 && (
+            <div className="card hint-card row wrap">
+              <span className="grow">📱 <strong>{waiting.length} photo{waiting.length === 1 ? '' : 's'}</strong> your phone sent earlier ({waiting.filter((w) => w.kind === 'chapter').length} chapter, {waiting.filter((w) => w.kind === 'paper').length} paper, from {new Date(waiting[0].created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}) are still waiting.</span>
+              <button className="btn primary" onClick={() => { setAdopted((a) => [...a, ...waiting]); setWaiting([]); }}>Use them</button>
+              <button className="btn ghost" onClick={() => { void call({ action: 'purge', ids: waiting.map((w) => w.id) }, pin, '/api/snap').catch(() => undefined); setWaiting([]); }}>Delete them</button>
+            </div>
+          )}
           <div className="card qr-card">
             <div className="qr-row">
               {qr ? <img src={qr} alt="QR code: scan with your phone to take photos" className="qr" width={170} height={170} />
