@@ -4,7 +4,7 @@ import { useStore } from '../store';
 import { banksBySubject } from '../data/questions';
 import type { BankQuestion, ChapterBank, QType } from '../data/questions/types';
 import { paperSpecMarks, type PaperSpec } from '../engine/worksheet';
-import { authHeader, cloudEnabled } from '../lib/supabase';
+import { authHeader } from '../lib/supabase';
 import {
   compressPhoto, fitPhotos, MAX_UPLOAD_BYTES, questionLine, slug, toBank, toPaper, typeGroups, TYPE_LABEL,
   type BankJson, type LayoutJson, type Photo,
@@ -84,7 +84,7 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
   const [subjectId, setSubjectId] = useState<string>(NEW);
   const [newSubject, setNewSubject] = useState('');
   const [grade, setGrade] = useState(6);
-  const [pin, setPin] = useState(() => { try { return localStorage.getItem('lul-generator-pin') ?? ''; } catch { return ''; } });
+  const pin = '';
   const [status, setStatus] = useState<Status>('pick');
   const [step, setStep] = useState('');
   const [err, setErr] = useState('');
@@ -102,7 +102,7 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
   const remotePaper = remote.filter((r) => r.kind === 'paper');
 
   useEffect(() => {
-    if (status !== 'pick' || token || (!cloudEnabled && !pin)) return;
+    if (status !== 'pick' || token) return;
     let gone = false;
     const t0 = setTimeout(() => {
       call<{ token: string }>({ action: 'start' }, pin, '/api/snap')
@@ -112,7 +112,7 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
           setQr(await QRCode.toDataURL(`${window.location.origin}/snap?t=${encodeURIComponent(t)}`, { margin: 1, width: 360 }));
         })
         .catch((e) => { if (!gone) setPairErr((e as Error).message); });
-    }, cloudEnabled ? 0 : 700);
+    }, 0);
     return () => { gone = true; clearTimeout(t0); };
   }, [status, token, pin]);
 
@@ -141,12 +141,11 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
   }, [status]);
 
   const subjectName = subjectId === NEW ? newSubject.trim() : subjects.find((x) => x.subjectId === subjectId)?.subject ?? '';
-  const canGo = chapter.photos.length + remoteChapter.length > 0 && !!subjectName && (cloudEnabled || !!pin);
+  const canGo = chapter.photos.length + remoteChapter.length > 0 && !!subjectName;
   const fromPhone = (rs: Remote[]) => rs.map((r) => ({ media_type: r.media_type, file_id: r.id }));
 
   const make = async () => {
     setErr(''); setStatus('working'); started.current = Date.now();
-    try { if (pin) localStorage.setItem('lul-generator-pin', pin); } catch { /* ignore */ }
     try {
       const sid = subjectId === NEW ? slug(subjectName) : subjectId;
       let layout: LayoutJson | null = null;
@@ -260,11 +259,6 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
         </div>
       ) : (
         <>
-          {!cloudEnabled && (
-            <div className="card row wrap">
-              <label className="field inline grow"><span>Chapter PIN (the GENERATOR_PIN set in Vercel)</span><input type="password" value={pin} onChange={(e) => setPin(e.target.value)} /></label>
-            </div>
-          )}
           <div className="card stack">
             <h2>Subject</h2>
             <div className="row wrap">
@@ -279,12 +273,11 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
           <div className="card qr-card">
             <div className="qr-row">
               {qr ? <img src={qr} alt="QR code: scan with your phone to take photos" className="qr" width={170} height={170} />
-                : <div className="qr qr-wait">{pairErr ? '⚠️' : !cloudEnabled && !pin ? '🔒' : '…'}</div>}
+                : <div className="qr qr-wait">{pairErr ? '⚠️' : '…'}</div>}
               <div className="stack">
                 <h2>📱 Take the photos with your phone</h2>
                 <p>Scan this with your phone's camera. It opens a camera page (no sign-in): choose <strong>Chapter pages</strong> or <strong>Question paper</strong> and snap away. Each photo appears below within a few seconds.</p>
                 {pairErr && <p className="error small">{pairErr}</p>}
-                {!cloudEnabled && !pin && <p className="small muted">Enter the chapter PIN below first.</p>}
                 <p className="small muted">The link works for 2 hours. Already on your phone? Use the buttons below instead.</p>
               </div>
             </div>

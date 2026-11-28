@@ -11,7 +11,7 @@ layout. The parent reviews the questions, then they are saved in the child's pro
 |---|---|
 | `ANTHROPIC_API_KEY` | Key from console.anthropic.com. Set a monthly spend limit there. |
 | `GENERATOR_EMAILS` | Comma-separated parent emails allowed to make chapters. `ADMIN_EMAILS` also works. |
-| `GENERATOR_PIN` | Only without Supabase (single-device mode): a PIN typed on the Add a chapter screen. |
+| `GENERATOR_PIN` | Optional, and only without Supabase. Leave it unset for no PIN (the Anthropic spend limit caps cost). |
 
 Functions need up to 5 minutes (`maxDuration: 300`); Vercel's Fluid compute (on by default) allows this.
 

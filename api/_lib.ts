@@ -41,8 +41,9 @@ export async function handle(res: Res, fn: () => Promise<unknown>) {
   }
 }
 
-/** Who may make chapters with Claude: parents listed in GENERATOR_EMAILS or ADMIN_EMAILS (or, without
- *  accounts, whoever knows GENERATOR_PIN), so other families can't spend the owner's API credit. */
+/** Who may make chapters with Claude. With accounts: parents listed in GENERATOR_EMAILS or ADMIN_EMAILS
+ *  (checked from their sign-in, nothing to type). Without accounts it is open; the owner's Anthropic
+ *  monthly spend limit caps the cost. An optional GENERATOR_PIN in Vercel locks it down further. */
 export async function requireGenerator(req: Req): Promise<void> {
   const list = (process.env.GENERATOR_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
   if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -52,7 +53,7 @@ export async function requireGenerator(req: Req): Promise<void> {
     return;
   }
   const pin = process.env.GENERATOR_PIN;
-  if (!pin || req.headers['x-generator-pin'] !== pin) throw Object.assign(new Error('Set GENERATOR_PIN in Vercel and enter it here to make chapters.'), { status: 403 });
+  if (pin && req.headers['x-generator-pin'] !== pin) throw Object.assign(new Error('GENERATOR_PIN is set in Vercel. Remove it there (Settings → Environment Variables) to make chapters without a PIN.'), { status: 403 });
 }
 
 /* ---------- phone pairing: a short-lived signed token lets a phone add photos without signing in ---------- */
