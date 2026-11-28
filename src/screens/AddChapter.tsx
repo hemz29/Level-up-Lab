@@ -10,6 +10,11 @@ import {
   type BankJson, type LayoutJson, type Photo,
 } from '../lib/chapterImport';
 import { play } from '../lib/sound';
+import { cutDiagram } from '../lib/diagram';
+import { storeImage } from '../lib/sync';
+import { uid } from '../engine/planner';
+import { paperSpecs, resolveSpec } from '../engine/worksheet';
+import { DiagramImg } from '../components/PaperView';
 import type { Screen } from '../App';
 
 type Status = 'pick' | 'working' | 'review' | 'saved';
@@ -30,7 +35,7 @@ async function call<T>(body: Record<string, unknown>, pin: string, path = '/api/
   return json as T;
 }
 
-function PhotoPicker({ label, hint, shots, onChange, remote, onRemoveRemote }: { label: string; hint: string; shots: Shots; onChange: (s: Shots) => void; remote: Remote[]; onRemoveRemote: (id: string) => void }) {
+function PhotoPicker({ label, hint, shots, onChange, remote, onRemoveRemote, previews }: { label: string; hint: string; shots: Shots; onChange: (s: Shots) => void; remote: Remote[]; onRemoveRemote: (id: string) => void; previews: Record<string, string> }) {
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -58,7 +63,7 @@ function PhotoPicker({ label, hint, shots, onChange, remote, onRemoveRemote }: {
         <div className="shot-grid">
           {remote.map((r, i) => (
             <figure key={r.id} className="shot">
-              <div className="shot-pdf" title="Sent from your phone">{r.media_type === 'application/pdf' ? '📄' : '📱'}<span>from phone</span></div>
+              {previews[r.id] ? <img src={previews[r.id]} alt={`Phone photo ${i + 1}`} /> : <div className="shot-pdf" title="Sent from your phone">{r.media_type === 'application/pdf' ? '📄' : '📱'}<span>from phone</span></div>}
               <figcaption>{i + 1}</figcaption>
               <button className="shot-x" aria-label={`Remove phone photo ${i + 1}`} onClick={() => onRemoveRemote(r.id)}>×</button>
             </figure>
@@ -112,6 +117,19 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
   const [adopted, setAdopted] = useState<Remote[]>([]);
   const remote = [...adopted, ...session.filter((r) => !adopted.some((a) => a.id === r.id))];
   const remoteChapter = remote.filter((r) => r.kind === 'chapter');
+  // phone photos kept in Blob storage can be read back: shown here, and diagrams cut out of them
+  const [bytes, setBytes] = useState<Record<string, { media_type: string; data: string }>>({});
+  const previews = Object.fromEntries(Object.entries(bytes).filter(([, b]) => b.media_type.startsWith('image/')).map(([id, b]) => [id, `data:${b.media_type};base64,${b.data}`]));
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    for (const r of remote) {
+      if (!r.id.startsWith('blob:') || asked.current.has(r.id) || r.media_type === 'application/pdf') continue;
+      asked.current.add(r.id);
+      void call<{ media_type: string; data: string }>({ action: 'get', token, id: r.id }, pin, '/api/snap')
+        .then((b) => setBytes((x) => ({ ...x, [r.id]: b })))
+        .catch(() => asked.current.delete(r.id));
+    }
+  }, [remote.map((r) => r.id).join(), token]); // eslint-disable-line react-hooks/exhaustive-deps
   const remotePaper = remote.filter((r) => r.kind === 'paper');
   const sid = token.split('.')[0];
 
@@ -168,6 +186,16 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
   }, [status]);
 
   const subjectName = subjectId === NEW ? newSubject.trim() : subjects.find((x) => x.subjectId === subjectId)?.subject ?? '';
+  // add diagrams (with images) to a chapter that was saved before, instead of making a new one
+  const [target, setTarget] = useState('');
+  const existing = (s.customBanks ?? []).filter((b) => b.subjectId === subjectId);
+  const targetBank = existing.find((b) => b.id === target);
+  /** The paper this subject's chapters must fill: read from a photo, or built in for the subject. */
+  const subjectSpec = (sid: string): PaperSpec | null => {
+    const own = (s.customPapers ?? []).find((p) => p.forSubject === sid);
+    const built = paperSpecs().find((p) => p.id === 'unit-test' && p.subjects?.[sid]);
+    return built ? resolveSpec(built, sid) : own ?? null;
+  };
   const canGo = chapter.photos.length + remoteChapter.length > 0 && !!subjectName;
   const fromPhone = (rs: Remote[]) => rs.map((r) => ({ media_type: r.media_type, file_id: r.id }));
 
@@ -176,7 +204,7 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
     try {
       const sid = subjectId === NEW ? slug(subjectName) : subjectId;
       let layout: LayoutJson | null = null;
-      if (paper.photos.length || remotePaper.length) {
+      if (!targetBank && (paper.photos.length || remotePaper.length)) {
         setStep('Reading the question paper…');
         const photos = await fitPhotos(paper.files, paper.photos);
         layout = (await call<{ layout: LayoutJson }>({ step: 'layout', images: [...fromPhone(remotePaper), ...photos.map(({ media_type, data }) => ({ media_type, data }))] }, pin)).layout;
@@ -185,19 +213,42 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
       const photos = await fitPhotos(chapter.files, chapter.photos);
       if (photos.reduce((a, p) => a + p.bytes, 0) > MAX_UPLOAD_BYTES) throw new Error('That is a lot of pages for one go. Split the chapter into two halves and add each one.');
       setStep('Writing questions from the chapter… (usually 1–3 minutes)');
-      const groups = typeGroups(layout);
+      const groups = targetBank ? [['picture']] : typeGroups(layout);
       const images = [...fromPhone(remoteChapter), ...photos.map(({ media_type, data }) => ({ media_type, data }))];
       const parts = await Promise.all(groups.map((types) => call<{ bank: BankJson }>({ step: 'questions', images, types, layout, subject: subjectName, grade: layout?.grade ?? grade }, pin).then((r) => r.bank)));
       let b = toBank(parts, sid, subjectName, layout?.grade ?? grade);
       if (!b.questions.length) throw new Error('No usable questions came back. Try clearer photos.');
-      const paperSpec = layout ? toPaper(layout, sid) : (s.customPapers ?? []).find((p) => p.forSubject === sid) ?? null;
+      const paperSpec = layout ? toPaper(layout, sid) : subjectSpec(sid);
       // make sure every section of the school paper can be filled; if not, ask for more of what's missing
-      const gaps = paperSpec ? shortfall(paperSpec, b) : [];
+      const gaps = paperSpec && !targetBank ? shortfall(paperSpec, b) : [];
       const missing = [...new Set(gaps.flatMap((g) => g.types))];
       if (missing.length) {
         setStep(`Writing a few more questions for: ${gaps.map((g) => g.heading.replace(/[:.]$/, '')).join(', ')}…`);
         const extra = await call<{ bank: BankJson }>({ step: 'questions', images, types: missing, layout: layout ?? paperSpec, subject: subjectName, grade: layout?.grade ?? grade }, pin).then((r) => r.bank).catch(() => null);
         if (extra) b = { ...toBank([...parts, extra], sid, subjectName, layout?.grade ?? grade), id: b.id };
+      }
+      // cut each diagram out of the photo it is in (photos are numbered in the order they were sent)
+      const sources = [...remoteChapter.map((r) => bytes[r.id] ?? null), ...photos.map((p) => (p.media_type === 'application/pdf' ? null : { media_type: p.media_type, data: p.data }))];
+      if (b.questions.some((q) => q.type === 'picture' && q.crop)) setStep('Cutting the diagrams out of your photos…');
+      const cut = await Promise.all(b.questions.map(async (q) => {
+        if (q.type !== 'picture' || !q.crop) return q;
+        const { crop, ...rest } = q;
+        let src = sources[crop.photo - 1];
+        const r = remoteChapter[crop.photo - 1];
+        if (!src && r?.id.startsWith('blob:')) src = await call<{ media_type: string; data: string }>({ action: 'get', token, id: r.id }, pin, '/api/snap').catch(() => null);
+        if (!src) return rest;
+        try {
+          const id = uid('diagram');
+          await storeImage(id, await cutDiagram(src, crop));
+          return { ...rest, image: `img:${id}` };
+        } catch { return rest; }
+      }));
+      b = { ...b, questions: cut };
+      if (targetBank) {
+        // new diagram questions replace the old described-only ones
+        const withImages = b.questions.filter((q) => q.type === 'picture' && q.image);
+        const keep = targetBank.questions.filter((q) => !(q.type === 'picture' && !q.image && withImages.length));
+        b = { ...targetBank, questions: [...keep, ...b.questions.map((q, i) => ({ ...q, id: `d${Date.now().toString(36)}${i}` }))] };
       }
       setBank(b);
       setSpec(layout ? toPaper(layout, sid) : null);
@@ -271,6 +322,7 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
                 return (
                   <li key={q.id}>
                     <div className="grow">
+                      {q.type === 'picture' && q.image && <DiagramImg src={q.image} alt={q.scene} className="review-diagram" />}
                       <div>{l.text}</div>
                       {showAnswers && <div className="small answer">✓ {l.answer}</div>}
                     </div>
@@ -311,6 +363,12 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
                 <option value={NEW}>New subject…</option>
               </select>
               {subjectId === NEW && <input value={newSubject} onChange={(e) => setNewSubject(e.target.value)} placeholder="e.g. Biology" maxLength={40} aria-label="New subject name" />}
+              {existing.length > 0 && (
+                <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="New chapter or add diagrams">
+                  <option value="">New chapter</option>
+                  {existing.map((b) => <option key={b.id} value={b.id}>Add diagrams to: {b.chapter}</option>)}
+                </select>
+              )}
               <label className="row small">Grade <input type="number" min={1} max={12} value={grade} onChange={(e) => setGrade(+e.target.value || 6)} style={{ width: 64 }} /></label>
             </div>
           </div>
@@ -333,8 +391,8 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
               </div>
             </div>
           </div>
-          <PhotoPicker label="1. Chapter pages" hint="Every page of the chapter, including the exercises at the end. Hold the phone flat over the page, in good light." shots={chapter} onChange={setChapter} remote={remoteChapter} onRemoveRemote={removeRemote} />
-          <PhotoPicker label="2. Question paper (optional)" hint="All pages of a school test paper for this subject. Worksheets will copy its sections, headings and marks. Skip it if this subject already has its format, or to use the usual layouts." shots={paper} onChange={setPaper} remote={remotePaper} onRemoveRemote={removeRemote} />
+          <PhotoPicker label="1. Chapter pages" hint="Every page of the chapter, including the exercises at the end. Hold the phone flat over the page, in good light." shots={chapter} onChange={setChapter} remote={remoteChapter} onRemoveRemote={removeRemote} previews={previews} />
+          {!targetBank && <PhotoPicker label="2. Question paper (optional)" hint="All pages of a school test paper for this subject. Worksheets will copy its sections, headings and marks. Skip it if this subject already has its format, or to use the usual layouts." shots={paper} onChange={setPaper} remote={remotePaper} onRemoveRemote={removeRemote} previews={previews} />}
           {err && <p className="error">{err}</p>}
           <div className="row wrap">
             <button className="btn primary big" disabled={!canGo} onClick={make}>✨ Make questions</button>

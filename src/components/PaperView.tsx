@@ -1,3 +1,4 @@
+import { useImage } from '../lib/useImage';
 import type { Paper, PaperItem, PaperQuestion } from '../engine/worksheet';
 import { OutlineMap } from './OutlineMap';
 
@@ -91,7 +92,7 @@ function Question({ q, answerKey, space, mapInline, roman, arabic }: { q: PaperQ
             {q.pictures.map((pic, pi) => (
               <tr key={pi}>
                 <td className="pic-cell">
-                  {pic.image ? <img src={pic.image} alt={pic.scene} /> : <div className="pic-placeholder"><span>Picture</span><p>{pic.scene}</p></div>}
+                  {pic.image ? <DiagramImg src={pic.image} alt={pic.scene} /> : <div className="pic-placeholder"><span>Picture</span><p>{pic.scene}</p></div>}
                 </td>
                 <td>
                   <p className="pic-num">{pi + 1})</p>
@@ -219,4 +220,11 @@ function niceStep(max: number) {
   const raw = max / 6;
   const p = 10 ** Math.floor(Math.log10(raw));
   return [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw) ?? raw;
+}
+
+/** A picture from the app's files, or a diagram cut from a chapter photo (img:<id>, kept on this device). */
+export function DiagramImg({ src, alt, className }: { src: string; alt: string; className?: string }) {
+  const stored = useImage(src.startsWith('img:') ? src.slice(4) : undefined);
+  const url = src.startsWith('img:') ? stored : src;
+  return url ? <img src={url} alt={alt} className={className} /> : <div className="pic-placeholder"><span>Picture</span><p>{alt}</p></div>;
 }

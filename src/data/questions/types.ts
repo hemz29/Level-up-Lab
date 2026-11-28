@@ -39,10 +39,15 @@ export interface StimulusQ extends Base {
 export interface PictureQ extends Base {
   type: 'picture';
   scene: string; // what the picture shows (printed in a frame until an image is added)
-  image?: string; // e.g. /pictures/history/coins.webp
+  image?: string; // e.g. /pictures/history/coins.webp, or img:<id> for a diagram cut from a chapter photo
+  /** where the diagram is in a chapter photo (from Claude), until it has been cut out */
+  crop?: DiagramCrop;
   imagePrompt?: string; // prompt for generating an original picture
   parts: { q: string; answer: string; marks: number }[];
 }
+
+/** 0–1000 boxes in a photo: the diagram, and the printed label words to cover with numbers */
+export interface DiagramCrop { photo: number; box: [number, number, number, number]; labels: { n: number; box: [number, number, number, number] }[] }
 
 export type BankQuestion = McqQ | FillQ | AnalogyQ | NameQ | DefineQ | MatchQ | ReasonQ | DifferenceQ | ShortQ | LongQ | PassageQ | StimulusQ | PictureQ;
 

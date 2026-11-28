@@ -6,6 +6,7 @@
 // can't spend the owner's API credit. Photos are sent to Claude and not stored anywhere.
 import Anthropic from '@anthropic-ai/sdk';
 import { handle, requireGenerator, type Req, type Res } from './_lib.js';
+import { isBlobId, readPhoto } from './_photos.js';
 
 export const config = { maxDuration: 300 };
 
@@ -22,7 +23,7 @@ function images(v: unknown): Img[] {
   return v.map((x) => {
     const i = x as Partial<Img>;
     const ok = i && ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(i.media_type as string)
-      && (typeof i.data === 'string' || (typeof i.file_id === 'string' && /^file_[A-Za-z0-9_-]+$/.test(i.file_id)));
+      && (typeof i.data === 'string' || (typeof i.file_id === 'string' && /^(file_[A-Za-z0-9_-]+|blob:snap\/[0-9a-f]{24}\/[\w.-]+)$/.test(i.file_id)));
     if (!ok) throw Object.assign(new Error('Bad photo'), { status: 400 });
     // photos sent from the phone are already in file storage; others come inline
     return typeof i.file_id === 'string' ? { media_type: i.media_type as Img['media_type'], file_id: i.file_id } : { media_type: i.media_type as Img['media_type'], data: i.data };
@@ -77,7 +78,7 @@ const QUESTION_SCHEMA = {
     obj({ type: { const: 'short' }, q: str, answer: str, marks: { type: 'integer', enum: [1, 2, 3] }, page: pageField, topic: str }),
     obj({ type: { const: 'long' }, q: str, answer: str, marks: { type: 'integer', enum: [4, 5] }, page: pageField, topic: str }),
     obj({ type: { const: 'passage' }, text: str, parts: { type: 'array', items: obj({ q: str, answer: str, marks: num }) }, page: pageField, topic: str }),
-    obj({ type: { const: 'picture' }, scene: { ...str, description: 'what the picture or diagram shows, precise enough for the student to picture it (it is printed as a description in a frame)' }, parts: { type: 'array', items: obj({ q: str, answer: str, marks: num }) }, page: pageField, topic: str }),
+    obj({ type: { const: 'picture' }, scene: { ...str, description: 'what the diagram shows, for when no image can be shown; never names what the questions ask the student to identify' }, photo: { anyOf: [{ type: 'integer' }, { type: 'null' }], description: 'which photo (1 = the first image given) the diagram is in; null if none' }, box: { anyOf: [{ type: 'array', items: num }, { type: 'null' }], description: '[left, top, right, bottom] of the whole diagram in that photo, each 0–1000 (thousandths of the photo width/height)' }, labels: { type: 'array', items: obj({ n: { type: 'integer' }, box: { type: 'array', items: num } }), description: 'printed label words in the diagram that the questions ask about: n is the number the student sees instead (1, 2, …), box is where the printed word is, 0–1000 of the photo' }, parts: { type: 'array', items: obj({ q: str, answer: str, marks: num }) }, page: pageField, topic: str }),
     obj({ type: { const: 'stimulus' }, title: str, yLabel: str, bars: { type: 'array', items: obj({ label: str, value: num }) }, parts: { type: 'array', items: obj({ q: str, answer: str }) }, page: pageField, topic: str }),
   ],
 };
@@ -112,7 +113,7 @@ Rules:
 - Every question must be answerable from these pages. Use the chapter's own facts and terms; include the exercise questions printed in the chapter where they fit.
 - Write about three times as many questions of each type as the paper needs, covering the whole chapter (every heading and sub-topic), so that new papers can be made many times without repeats.
 - Answers are a teacher's answer key: correct, complete, and as short as a good Grade ${typeof grade === 'number' ? grade : ''} answer would be. Reasons and long answers give the key points a marker looks for.
-- mcq: exactly 4 options, one clearly right, the others plausible. If the paper's multiple-choice questions include special forms (match-the-columns with coded options, assertion–reason), write about one in five of yours in those forms too, with each line of the question on its own line (use \n). fill and analogy: use _____ for each blank; analogies look like "Oval : Chlamydomonas :: Cylindrical : _____". passage: a short case study (3–5 sentences about a student or everyday situation) with questions about it, as in the paper. difference: if the paper asks differences on a basis such as "(Function)", put the basis in brackets at the end of b, e.g. b = "leucoplast (Function)", and make the first row about that basis. match: 5–6 pairs. difference: 2–3 rows comparing the two things. short: 1, 2 or 3 marks with matching detail. picture: describe a diagram from the chapter precisely enough that a student can picture it, with parts numbered 1, 2… — but never name what the questions ask the student to identify or label (write "A cell with a thick outer layer and a large central space; part 1 points to the outer layer", not "a plant cell with the cell wall labelled 1"). Split its marks across its parts as the paper does. stimulus: only if the chapter has numbers that make a sensible bar chart.
+- mcq: exactly 4 options, one clearly right, the others plausible. If the paper's multiple-choice questions include special forms (match-the-columns with coded options, assertion–reason), write about one in five of yours in those forms too, with each line of the question on its own line (use \n). fill and analogy: use _____ for each blank; analogies look like "Oval : Chlamydomonas :: Cylindrical : _____". passage: a short case study (3–5 sentences about a student or everyday situation) with questions about it, as in the paper. difference: if the paper asks differences on a basis such as "(Function)", put the basis in brackets at the end of b, e.g. b = "leucoplast (Function)", and make the first row about that basis. match: 5–6 pairs. difference: 2–3 rows comparing the two things. short: 1, 2 or 3 marks with matching detail. picture: use a real diagram from the chapter pages. Give photo (which image it is in, 1 = first), box (where the whole diagram is, in thousandths of that photo's width and height: [left, top, right, bottom]), and labels: for each printed label word you want the student to name, its number n (1, 2, 3…) and the box around that printed word, so the app can cover the word and print the number there, like a school paper. Make the boxes tight but complete. Ask about those numbered parts (e.g. "Label the parts 1 and 2", "Give one function of part 2"). Also write scene: a description used only if the image can't be shown, precise enough to picture it — but never name what the questions ask the student to identify or label (write "A cell with a thick outer layer and a large central space; part 1 points to the outer layer", not "a plant cell with the cell wall labelled 1"). Split its marks across its parts as the paper does. stimulus: only if the chapter has numbers that make a sensible bar chart.
 - topic: a short tag for the fact being tested. Questions that would give each other's answers away must share the same topic.
 - page: the printed page number(s) the answer comes from (look at the corners of each photo).
 - Simple, clear English a Grade ${typeof grade === 'number' ? grade : ''} student understands. Never invent facts that are not on these pages.`;
@@ -177,7 +178,9 @@ export default async function handler(req: Req, res: Res) {
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as Body | undefined;
     // a top-up for a saved chapter sends the chapter's own questions and answers instead of photos
     const sourceText = typeof body?.sourceText === 'string' ? body.sourceText.slice(0, 80000) : '';
-    const imgs = sourceText && body?.step === 'questions' ? [] : images(body?.images);
+    let imgs = sourceText && body?.step === 'questions' ? [] : images(body?.images);
+    // photos waiting in Blob storage are read here and sent to Claude inline
+    imgs = await Promise.all(imgs.map(async (i) => (i.file_id && isBlobId(i.file_id) ? { ...(await readPhoto(i.file_id)), media_type: i.media_type } as Img : i)));
     try {
       if (body?.step === 'layout') {
         return { layout: await ask([...imageBlocks(imgs), { type: 'text', text: LAYOUT_PROMPT }], LAYOUT_SCHEMA, 16000) };

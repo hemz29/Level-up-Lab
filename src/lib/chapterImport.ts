@@ -126,7 +126,13 @@ function toQuestion(r: RawQ, i: number): BankQuestion | null {
     }
     case 'picture': {
       const ps = parts('parts').map((p) => ({ q: String(p.q ?? ''), answer: String(p.answer ?? ''), marks: Number(p.marks) || 1 })).filter((p) => p.q);
-      return s('scene') && ps.length ? { ...base, type: 'picture', scene: s('scene'), parts: ps } : null;
+      const box4 = (b: unknown) => (Array.isArray(b) && b.length === 4 && b.every((x) => Number.isFinite(Number(x))) ? b.map((x) => Math.max(0, Math.min(1000, Number(x)))) as [number, number, number, number] : null);
+      const dbox = box4(r.box);
+      const photo = Number(r.photo);
+      const crop = dbox && photo >= 1 && dbox[2] - dbox[0] > 20 && dbox[3] - dbox[1] > 20
+        ? { photo, box: dbox, labels: (Array.isArray(r.labels) ? (r.labels as Record<string, unknown>[]) : []).map((l) => ({ n: Number(l.n), box: box4(l.box) })).filter((l): l is { n: number; box: [number, number, number, number] } => !!l.box && l.n > 0) }
+        : undefined;
+      return s('scene') && ps.length ? { ...base, type: 'picture', scene: s('scene'), parts: ps, ...(crop ? { crop } : {}) } : null;
     }
     case 'stimulus': {
       const bars = parts('bars').map((b) => ({ label: String(b.label ?? ''), value: Number(b.value) })).filter((b) => b.label && Number.isFinite(b.value));

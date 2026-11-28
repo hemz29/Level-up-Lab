@@ -11,6 +11,7 @@ layout. The parent reviews the questions, then they are saved in the child's pro
 |---|---|
 | `ANTHROPIC_API_KEY` | Key from console.anthropic.com. Set a monthly spend limit there. |
 | `GENERATOR_EMAILS` | Comma-separated parent emails allowed to make chapters. `ADMIN_EMAILS` also works. |
+| `BLOB_READ_WRITE_TOKEN` | Added automatically when a Vercel Blob store is connected to the project. Lets phone photos be read back, so diagrams are cut out of them. Without it, phone photos go to Anthropic file storage and diagrams are described in words. |
 | `GENERATOR_PIN` | Optional, and only without Supabase. Leave it unset for no PIN (the Anthropic spend limit caps cost). |
 
 Functions need up to 5 minutes (`maxDuration: 300`); Vercel's Fluid compute (on by default) allows this.
@@ -33,3 +34,11 @@ list and passes the files to Claude by id. They are deleted when the chapter is 
 
 Photos are shrunk on the phone (about 1568 px, JPEG) to stay under Vercel's 4.5 MB request limit.
 Nothing is stored on the server.
+
+## Diagrams
+
+For diagram questions Claude returns which photo the diagram is in, its box, and the boxes of the
+printed label words it asks about (all in thousandths of the photo). `src/lib/diagram.ts` cuts the
+diagram out, covers those words and prints 1, 2, 3… instead. The image is stored on the device
+(`img:<id>`, synced like drawings for signed-in families). "Add diagrams to: <chapter>" adds diagram
+questions to a chapter saved earlier, replacing ones that only had a description.
