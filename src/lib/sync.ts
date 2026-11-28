@@ -5,10 +5,12 @@ import { todayKey } from '../engine/dates';
 import { deleteImage, getImage, kvStorage, putImage } from './db';
 import * as cloud from './cloud';
 import { cloudEnabled } from './supabase';
+import { mergeStates, sameState } from './merge';
 
 /**
  * Keeps the active child's progress saved: first to this device (IndexedDB, works offline),
- * then to the cloud a couple of seconds later. Whichever copy is newer wins when a child opens.
+ * then to the cloud a couple of seconds later. Copies are merged, never overwritten, so an old tab or
+ * another device can't wipe out finished blocks.
  */
 let activeChild: string | null = null;
 let unsubscribe: (() => void) | null = null;
@@ -26,11 +28,36 @@ const localKey = (id: string) => `state:${id}`;
 
 interface Saved { state: AppState; updatedAt: string }
 
+/** Merge two saved copies; the newer one's settings win, and both copies' work is kept. */
+function combine(a: Saved | null, b: Saved | null): Saved | null {
+  if (!a || !b) return a ?? b;
+  const [newer, older] = a.updatedAt >= b.updatedAt ? [a, b] : [b, a];
+  return { state: mergeStates(newer.state, older.state), updatedAt: newer.updatedAt };
+}
+
 async function readLocal(id: string): Promise<Saved | null> {
   const raw = await kvStorage.getItem(localKey(id));
   const main = raw ? (JSON.parse(raw) as Saved) : null;
-  const backup = readBackup(id);
-  return backup && (!main || backup.updatedAt > main.updatedAt) ? backup : main;
+  return combine(main, readBackup(id));
+}
+
+/** Bring another copy's work into what's on screen (only if it adds something). */
+function absorb(other: Saved | null) {
+  if (!other || !useStore.getState().hydrated) return;
+  const mine = snapshot();
+  const merged = mergeStates(mine, other.state);
+  if (!sameState(mine, merged)) useStore.getState().replaceAll(merged);
+}
+
+// tabs on the same device tell each other when they save
+const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('level-up-lab-sync') : null;
+channel?.addEventListener('message', (e: MessageEvent<{ child: string }>) => {
+  if (e.data?.child && e.data.child === activeChild) void readLocal(e.data.child).then(absorb);
+});
+
+async function pullCloud() {
+  if (!cloudEnabled || !activeChild) return;
+  try { absorb(await cloud.fetchState(activeChild)); } catch { /* offline: try again later */ }
 }
 
 /** A synchronous copy written as the page closes or reloads (IndexedDB writes can be cut off then). */
@@ -51,8 +78,8 @@ export async function openChild(childId: string): Promise<void> {
   if (cloudEnabled) {
     try {
       const remote = await cloud.fetchState(childId);
-      if (remote && (!local || remote.updatedAt > local.updatedAt)) best = remote;
-      if (local && (!remote || local.updatedAt > remote.updatedAt)) dirtyCloud = true; // local edits made offline
+      best = combine(local, remote);
+      if (local && (!remote || !sameState(best!.state, remote.state))) dirtyCloud = true; // this device has work the cloud lacks
       for (const img of await cloud.fetchImages(childId)) {
         if (!(await getImage(img.image_id))) await putImage(img.image_id, img.data_url);
       }
@@ -84,11 +111,27 @@ export function flush(): Promise<void> {
   const state = snapshot();
   const updatedAt = new Date().toISOString();
   saving = saving.then(async () => {
-    await kvStorage.setItem(localKey(id), JSON.stringify({ state, updatedAt }));
+    // merge with what another tab may have saved on this device in the meantime
+    let toSave = state;
+    const onDisk = await kvStorage.getItem(localKey(id)).then((r) => (r ? (JSON.parse(r) as Saved) : null)).catch(() => null);
+    if (onDisk) toSave = mergeStates(state, onDisk.state);
+    await kvStorage.setItem(localKey(id), JSON.stringify({ state: toSave, updatedAt }));
     try { localStorage.removeItem(backupKey(id)); } catch { /* ignore */ }
+    channel?.postMessage({ child: id });
+    if (!sameState(toSave, state) && activeChild === id) absorb({ state: toSave, updatedAt });
     if (!cloudEnabled) { setStatus('saved'); return; }
     try {
-      await cloud.saveState(id, state, computeStats(state, todayKey()), updatedAt);
+      // and with what another device may have saved to the cloud
+      const remote = await cloud.fetchState(id);
+      if (remote) {
+        const merged = mergeStates(toSave, remote.state);
+        if (!sameState(merged, toSave)) {
+          toSave = merged;
+          await kvStorage.setItem(localKey(id), JSON.stringify({ state: toSave, updatedAt }));
+          if (activeChild === id) absorb({ state: toSave, updatedAt });
+        }
+      }
+      await cloud.saveState(id, toSave, computeStats(toSave, todayKey()), updatedAt);
       dirtyCloud = false;
       setStatus('saved');
     } catch {
@@ -113,7 +156,10 @@ export async function closeChild() {
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => { if (dirtyCloud && activeChild) void flush(); });
   setInterval(() => { if (dirtyCloud && activeChild && navigator.onLine) void flush(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && activeChild) { writeBackup(); void flush(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && activeChild) { writeBackup(); void flush(); }
+    if (document.visibilityState === 'visible' && activeChild) { void readLocal(activeChild).then(absorb); void pullCloud(); }
+  });
   window.addEventListener('pagehide', () => { writeBackup(); void flush(); });
 }
 

@@ -9,9 +9,9 @@ export function blocksRequired(s: AppState, date: DateKey): number {
   return s.sessions[date]?.lightDay ? 1 : config.blocks.roomsAfterBlocks;
 }
 
+/** Finished blocks for the day, counted from the block logs themselves (not the day summary, which can be lost). */
 export function blocksDone(s: AppState, date: DateKey): number {
-  const session = s.sessions[date];
-  return session ? session.blockIds.filter((id) => s.blocks[id]?.completedGate).length : 0;
+  return Object.values(s.blocks).filter((b) => b.date === date && b.completedGate).length;
 }
 
 /** Rooms open once the required blocks are finished and logged. */
