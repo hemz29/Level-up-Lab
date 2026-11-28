@@ -111,6 +111,12 @@ function Days({ onShare }: { onShare: () => void }) {
   const [drag, setDrag] = useState<{ id: string; from: DateKey } | null>(null);
   const [adding, setAdding] = useState<DateKey | null>(null);
   const over = days.find((d) => isOverPlanned(s.plan.days[d] ?? []));
+  // one day at a time by default, so the whole plan doesn't overwhelm; the full view is a tap away
+  const [view, setViewState] = useState<'day' | 'all'>(() => { try { return localStorage.getItem('planView') === 'all' ? 'all' : 'day'; } catch { return 'day'; } });
+  const setView = (v: 'day' | 'all') => { setViewState(v); try { localStorage.setItem('planView', v); } catch { /* ignore */ } };
+  const [day, setDay] = useState<DateKey>(today);
+  const shown = view === 'all' ? days : [days.includes(day) ? day : today];
+  const at = days.indexOf(shown[0]);
 
   return (
     <div className="stack">
@@ -121,10 +127,21 @@ function Days({ onShare }: { onShare: () => void }) {
           <button className="btn" onClick={onShare}>Want {s.profile?.parentLabel ?? 'a grown-up'} to take a look?</button>
         </div>
       </div>
-      {over && <Bubble tone="nudge">{lines.overPlanned} ({prettyDay(over)})</Bubble>}
+      <div className="card row wrap between plan-daybar">
+        {view === 'day' ? (
+          <div className="row wrap">
+            <button className="btn" aria-label="Previous day" disabled={at <= 0} onClick={() => setDay(days[at - 1])}>‹</button>
+            <input type="date" aria-label="Choose a day" value={shown[0]} min={days[0]} max={days.at(-1)} onChange={(e) => e.target.value && setDay(e.target.value)} />
+            <button className="btn" aria-label="Next day" disabled={at >= days.length - 1} onClick={() => setDay(days[at + 1])}>›</button>
+            {shown[0] !== today && <button className="btn ghost small" onClick={() => setDay(today)}>Back to today</button>}
+          </div>
+        ) : <strong>The whole plan</strong>}
+        <button className="btn ghost small" onClick={() => setView(view === 'day' ? 'all' : 'day')}>{view === 'day' ? 'See the whole plan' : 'One day at a time'}</button>
+      </div>
+      {over && view === 'all' && <Bubble tone="nudge">{lines.overPlanned} ({prettyDay(over)})</Bubble>}
       {!planned.length && <p className="hint">No plan yet. Go to Portions, mark chapters, and press "Make my draft plan".</p>}
-      <div className="days-grid">
-        {days.map((d) => {
+      <div className={view === 'day' ? 'days-grid one-day' : 'days-grid'}>
+        {shown.map((d) => {
           const blocks = s.plan.days[d] ?? [];
           return (
             <div
