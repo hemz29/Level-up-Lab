@@ -30,3 +30,37 @@ describe('rooms open after the day\'s blocks', () => {
   });
   it('maths blocks are 25 minutes', () => expect(config.blocks.mathsPracticeMinutes).toBe(25));
 });
+
+import { growthDue, growthFriday, weekStreak } from './dayRules';
+
+describe('Friday growth', () => {
+  // the week of Sat 21 Nov to Fri 27 Nov 2026
+  const FRI = '2026-11-27';
+  const withDays = (days: string[], extra: Partial<AppState> = {}): AppState => {
+    useStore.getState().resetAll();
+    const s = snapshot();
+    const blocks: Record<string, BlockLog> = {};
+    const sessions: AppState['sessions'] = {};
+    for (const d of days) {
+      const ids = [0, 1, 2].map((i) => `${d}-${i}`);
+      ids.forEach((id) => { blocks[id] = { id, date: d, completedGate: true } as unknown as BlockLog; });
+      sessions[d] = { date: d, selected: [], blockIds: ids, lightDay: false, recallDone: false, reportSent: false, briefingsDone: 0, swaps: [], playEarned: 0, gpEarned: 0 };
+    }
+    return { ...s, blocks, sessions, ...extra };
+  };
+  it('finds the Friday that closes the week', () => {
+    expect(growthFriday('2026-11-21')).toBe(FRI); // Saturday
+    expect(growthFriday('2026-11-25')).toBe(FRI); // Wednesday
+    expect(growthFriday(FRI)).toBe(FRI);
+  });
+  it('grows on Friday after 3 full days in a row', () => {
+    const s = withDays(['2026-11-24', '2026-11-25', '2026-11-26']);
+    expect(weekStreak(s, FRI, FRI)).toBe(3);
+    expect(growthDue(s, FRI)).toBe(FRI);
+    expect(growthDue(s, '2026-11-26')).toBeNull(); // not before Friday
+  });
+  it('needs the days to be in a row, and grows once a week', () => {
+    expect(growthDue(withDays(['2026-11-23', '2026-11-25', '2026-11-27']), FRI)).toBeNull();
+    expect(growthDue(withDays(['2026-11-24', '2026-11-25', '2026-11-26'], { growthFridays: [FRI] }), FRI)).toBeNull();
+  });
+});

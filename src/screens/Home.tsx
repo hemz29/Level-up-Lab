@@ -1,3 +1,4 @@
+import { growthFriday, STREAK_FOR_GROWTH, weekStreak } from '../store/dayRules';
 import { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import { config } from '../config';
@@ -76,6 +77,12 @@ export function Home({ go }: { go: (s: Screen) => void }) {
             <span>{c.stage === 'egg' ? `Hatches after ${config.hatchAfterBlocks} finished blocks` : `${next.gp - c.gp} GP to ${next.name}`}</span>
           </div>
         )}
+        {c.stage !== 'egg' && next && (() => {
+          const friday = growthFriday(today);
+          const done = (s.growthFridays ?? []).includes(friday);
+          const run = Math.min(STREAK_FOR_GROWTH, weekStreak(s, friday, today));
+          return <p className="small growth-note">{done ? `🌱 ${c.name ?? 'Your creature'} grew this week. Well done!` : `🌱 Finish your blocks ${STREAK_FOR_GROWTH} days in a row this week and ${c.name ?? 'your creature'} grows into a ${next.name} on Friday! (${run} of ${STREAK_FOR_GROWTH})`}</p>;
+        })()}
         {c.stage !== 'egg' && <Journey world={profile.world} stage={c.stage} />}
         <p className="world-quote">{quoteOfDay(WORLDS[profile.world])}</p>
         <button className="btn ghost small world-move" onClick={() => setWorldOpen(true)}>🧭 Move to another world</button>

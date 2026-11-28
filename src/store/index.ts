@@ -17,7 +17,8 @@ import { computeDayPlay } from '../engine/rewards';
 import { stageFor, stageIndex } from '../engine/creature';
 import { isValidMistakeNote } from '../engine/insights';
 import { applyExams, guessKind, nextColor } from '../engine/curriculum';
-import { dayPlayInput } from './dayRules';
+import { dayPlayInput, growthDue } from './dayRules';
+import { nextStage } from '../engine/creature';
 import { subjectsFromTemplate, TEMPLATES } from '../data/templates';
 
 export function seedSubjects(): Subject[] {
@@ -150,6 +151,16 @@ function withGp(s: AppState, gp: number, subjectId?: string): Partial<AppState> 
   return { creature, sessions: { ...s.sessions, [today]: { ...session, gpEarned: session.gpEarned + gp } } };
 }
 
+/** Friday growth: 3 full study days in a row that week lifts the creature to its next stage (once per week). */
+function withGrowth(s: AppState, today: DateKey): Partial<AppState> {
+  const friday = growthDue(s, today);
+  if (!friday) return {};
+  const next = s.creature.stage === 'egg' ? undefined : nextStage(s.creature.stage);
+  const growthFridays = [...(s.growthFridays ?? []), friday];
+  if (!next) return { growthFridays };
+  return { ...withGp(s, Math.max(0, next.gp - s.creature.gp)), growthFridays };
+}
+
 /** Recompute today's earned play time (idempotent: one "earned" ledger entry per day). */
 function recomputeDay(s: AppState, date: DateKey): Partial<AppState> {
   const session = s.sessions[date];
@@ -174,7 +185,8 @@ export const useStore = create<Store>()(
           const today = todayKey();
           const patch = fn(s, today);
           const merged = { ...s, ...patch } as AppState;
-          return { ...patch, ...recomputeDay(merged, today) } as Partial<Store>;
+          const day = { ...merged, ...recomputeDay(merged, today) } as AppState;
+          return { ...patch, ...recomputeDay(merged, today), ...withGrowth(day, today) } as Partial<Store>;
         });
 
       return {
@@ -459,6 +471,7 @@ export const useStore = create<Store>()(
               out = { ...out, weekBonusesGiven: base.weekBonusesGiven, ...withGp(base, config.gp.unusedLightTokenWeek) };
             }
           }
+          out = { ...out, ...withGrowth({ ...s, ...out } as AppState, today) };
           return out;
         }),
 

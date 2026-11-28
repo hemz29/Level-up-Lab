@@ -139,10 +139,18 @@ export function ArtRoom({ go }: { go: (s: Screen) => void }) {
     } else {
       c.strokeStyle = col;
       c.lineWidth = width;
-      c.beginPath();
-      c.moveTo(from.x, from.y);
-      c.lineTo(to.x, to.y);
-      c.stroke();
+      if (from.x === to.x && from.y === to.y) {
+        // a tap leaves a dot (a zero-length line draws nothing)
+        c.fillStyle = col;
+        c.beginPath();
+        c.arc(to.x, to.y, width / 2, 0, Math.PI * 2);
+        c.fill();
+      } else {
+        c.beginPath();
+        c.moveTo(from.x, from.y);
+        c.lineTo(to.x, to.y);
+        c.stroke();
+      }
     }
     c.restore();
   };

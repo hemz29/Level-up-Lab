@@ -211,6 +211,7 @@ export interface AppState {
   roomChoice?: Record<DateKey, string>;
   chessWins?: number;
   runnerBest?: number;
+  growthFridays?: DateKey[]; // Fridays the creature already grew for (3 full days in a row that week)
   customBanks?: ChapterBank[]; // chapters made from photos (Parent → Add a chapter)
   customPapers?: (PaperSpec & { forSubject: string })[]; // school paper layouts read from photos // the one room picked for each day
   activeBlock?: ActiveBlock;

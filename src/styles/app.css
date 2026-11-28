@@ -789,3 +789,4 @@ main { max-width: 1180px; margin: 0 auto; padding: 24px; }
 .plan-daybar input[type=date] { padding: 8px 10px; }
 .days-grid.one-day { grid-template-columns: minmax(0, 520px); }
 .days-grid.one-day .day-card { font-size: 1.05rem; }
+.growth-note { margin: 6px 0 0; color: var(--accent); font-weight: 600; }

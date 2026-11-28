@@ -30,7 +30,30 @@ export function RunnerRoom({ go }: { go: (s: Screen) => void }) {
   useEffect(() => {
     const c = canvas.current!.getContext('2d')!;
     const img = new Image();
+    // the creature pictures are taller than wide and have empty space around the creature:
+    // measure the visible creature so it is drawn at its real shape and its body is where it looks
+    let sprite: { sx: number; sy: number; sw: number; sh: number } | null = null;
+    img.onload = () => {
+      const k = document.createElement('canvas');
+      k.width = img.naturalWidth; k.height = img.naturalHeight;
+      const kc = k.getContext('2d')!;
+      kc.drawImage(img, 0, 0);
+      try {
+        const { data } = kc.getImageData(0, 0, k.width, k.height);
+        let x0 = k.width, y0 = k.height, x1 = 0, y1 = 0;
+        for (let yy = 0; yy < k.height; yy += 2) for (let xx = 0; xx < k.width; xx += 2) {
+          if (data[(yy * k.width + xx) * 4 + 3] > 60) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (yy < y0) y0 = yy; if (yy > y1) y1 = yy; }
+        }
+        sprite = x1 > x0 ? { sx: x0, sy: y0, sw: x1 - x0 + 2, sh: y1 - y0 + 2 } : { sx: 0, sy: 0, sw: k.width, sh: k.height };
+      } catch { sprite = { sx: 0, sy: 0, sw: img.naturalWidth, sh: img.naturalHeight }; }
+    };
     if (art) img.src = art;
+    const PX = 150; // where the creature's middle runs
+    /** The creature's drawn box: P tall, true width, feet on y. */
+    const body = () => {
+      const w = sprite ? Math.min(P * 1.4, (P * sprite.sw) / sprite.sh) : P;
+      return { x: PX - w / 2, y: y - P, w, h: P };
+    };
     const [top, mid, glow] = SKY[world] ?? SKY.drift;
     let raf = 0, lastT = 0, dist = 0, coins = 0, speed = 360, spawn = 0, scroll = 0;
     let y = GROUND, vy = 0, jumps = 0, alive = phase === 'run';
@@ -66,9 +89,9 @@ export function RunnerRoom({ go }: { go: (s: Screen) => void }) {
         }
       }
       // player
-      const px = 120, py = y - P;
-      if (img.complete && img.naturalWidth) c.drawImage(img, px - 10, py - 10, P + 20, P + 20);
-      else { c.fillStyle = '#fff'; c.beginPath(); c.arc(px + P / 2, py + P / 2, P / 2, 0, 7); c.fill(); }
+      const bd = body();
+      if (sprite && img.complete && img.naturalWidth) c.drawImage(img, sprite.sx, sprite.sy, sprite.sw, sprite.sh, bd.x, bd.y, bd.w, bd.h);
+      else { c.fillStyle = '#fff'; c.beginPath(); c.arc(PX, y - P / 2, P / 2, 0, 7); c.fill(); }
       if (!alive) return;
       c.fillStyle = '#fff'; c.font = '600 22px system-ui, sans-serif'; c.textAlign = 'right';
       c.fillText(`${Math.floor(dist / 10) + coins * 10}`, W - 20, 36);
@@ -86,21 +109,29 @@ export function RunnerRoom({ go }: { go: (s: Screen) => void }) {
         spawn -= dt;
         if (spawn <= 0) {
           const h = 40 + Math.random() * 60;
-          things.push({ x: W + 20, w: 34 + Math.random() * 24, h, kind: 'chimney' });
-          if (Math.random() < 0.7) things.push({ x: W + 20 + 17, w: 0, h: 0, kind: 'coin', y: GROUND - h - 60 - Math.random() * 60 });
-          if (Math.random() < 0.4) things.push({ x: W + 220, w: 0, h: 0, kind: 'coin', y: GROUND - 40 });
+          const cw = 34 + Math.random() * 24;
+          things.push({ x: W + 20, w: cw, h, kind: 'chimney' });
+          // a coin centred over the chimney, high enough to grab while jumping it
+          if (Math.random() < 0.7) things.push({ x: W + 20 + cw / 2, w: 0, h: 0, kind: 'coin', y: GROUND - h - 50 - Math.random() * 50 });
+          if (Math.random() < 0.4) things.push({ x: W + 220, w: 0, h: 0, kind: 'coin', y: GROUND - P / 2 });
           spawn = Math.max(0.75, 1.6 - speed / 900) + Math.random() * 0.7;
         }
         for (const th of things) th.x -= speed * dt;
         while (things.length && things[0].x < -80) things.shift();
-        const px = 120 + 14, pw = P - 28, ptop = y - P + 10;
+        // the creature's body for bumping: its visible box, trimmed a little so near-misses feel fair
+        const bd = body();
+        const px = bd.x + bd.w * 0.15, pw = bd.w * 0.7, ptop = bd.y + bd.h * 0.1, pbot = bd.y + bd.h * 0.95;
         for (const th of things) {
-          if (th.kind === 'chimney' && px + pw > th.x && px < th.x + th.w && y > GROUND - th.h + 4 && ptop < GROUND) {
+          if (th.kind === 'chimney' && px + pw > th.x && px < th.x + th.w && pbot > GROUND - th.h && ptop < GROUND) {
             alive = false;
             const final = Math.floor(dist / 10) + coins * 10;
             setScore(final); setPhase('over'); s.recordRunnerScore(final); play('break');
           }
-          if (th.kind === 'coin' && !th.got && Math.abs(th.x - (px + pw / 2)) < 34 && Math.abs(th.y! - (y - P / 2)) < 44) { th.got = true; coins++; play('accept'); }
+          // a coin is caught when it touches the creature's visible body
+          if (th.kind === 'coin' && !th.got) {
+            const nx = Math.max(bd.x, Math.min(th.x, bd.x + bd.w)), ny = Math.max(bd.y, Math.min(th.y!, bd.y + bd.h));
+            if ((th.x - nx) ** 2 + (th.y! - ny) ** 2 < 13 * 13) { th.got = true; coins++; play('accept'); }
+          }
         }
       }
       draw();

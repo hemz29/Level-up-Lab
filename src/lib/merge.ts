@@ -79,6 +79,7 @@ export function mergeStates(newer: AppState, older: AppState): AppState {
     ledger: mergeLedger(newer.ledger, older.ledger),
     lightTokens: { ...older.lightTokens, ...newer.lightTokens },
     weekBonusesGiven: union(newer.weekBonusesGiven, older.weekBonusesGiven),
+    growthFridays: newer.growthFridays || older.growthFridays ? union(newer.growthFridays, older.growthFridays) : undefined,
     feedbackWeeks: union(newer.feedbackWeeks, older.feedbackWeeks),
     gallery: byId(newer.gallery, older.gallery),
     papers: byId(newer.papers, older.papers),

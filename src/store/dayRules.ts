@@ -1,5 +1,6 @@
 import type { AppState, DateKey } from '../types';
 import { config } from '../config';
+import { addDays, weekday } from '../engine/dates';
 import { isValidMistakeNote } from '../engine/insights';
 import { recallScore } from '../engine/recall';
 import type { DayPlayInput } from '../engine/rewards';
@@ -32,4 +33,33 @@ export function dayPlayInput(s: AppState, date: DateKey): DayPlayInput {
     recallScore: session?.recallDone && session.recall?.length ? recallScore(session.recall) : null,
     gatePassed: roomsOpen(s, date),
   };
+}
+
+/* ---------- Friday growth: finish the day's blocks 3 days in a row and the creature grows a stage ---------- */
+
+export const STREAK_FOR_GROWTH = 3;
+const fullDay = (s: AppState, d: DateKey) => blocksDone(s, d) > 0 && blocksDone(s, d) >= blocksRequired(s, d);
+
+/** The Friday that closes the growth week a date belongs to (Saturday to Friday). */
+export function growthFriday(d: DateKey): DateKey {
+  return addDays(d, (4 - weekday(d) + 7) % 7);
+}
+
+/** Longest run of full days in the week ending on `friday`, counting only days up to `today`. */
+export function weekStreak(s: AppState, friday: DateKey, today: DateKey): number {
+  let best = 0, run = 0;
+  for (let i = 6; i >= 0; i--) {
+    const d = addDays(friday, -i);
+    if (d > today) break;
+    run = fullDay(s, d) ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return best;
+}
+
+/** The Friday whose growth is due now (most recent Friday up to today), if earned and not yet given. */
+export function growthDue(s: AppState, today: DateKey): DateKey | null {
+  const friday = addDays(today, -((weekday(today) - 4 + 7) % 7));
+  if ((s.growthFridays ?? []).includes(friday)) return null;
+  return weekStreak(s, friday, today) >= STREAK_FOR_GROWTH ? friday : null;
 }
