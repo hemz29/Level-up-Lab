@@ -1,5 +1,5 @@
 {
-  "_note": "Unit Test layouts match the school's Grade 6 UT-2 papers: Geography (default) and History & Civics (subjects.history). 80-mark layouts are provisional until a sample is supplied.",
+  "_note": "Unit Test layouts match the school's Grade 6 UT-2 papers: Geography (default) and History & Civics (subjects.history). 80-mark layouts are provisional until a sample is supplied. Biology (subjects.biology on unit-test) follows the school's Grade 6 Biology UT-2 paper.",
   "papers": [
     {
       "id": "practice",
@@ -265,6 +265,94 @@
                   "kind": "picture",
                   "heading": "Picture Study",
                   "count": 2,
+                  "marksEach": 2
+                }
+              ]
+            }
+          ]
+        },
+        "biology": {
+          "title": "Unit Test",
+          "minutes": 40,
+          "answerSpace": false,
+          "numbering": "number",
+          "mapAtEnd": false,
+          "notes": [],
+          "instructions": [
+            "Answers to this paper must be written on the answer sheet provided separately.",
+            "The intended marks for questions or parts of questions are given in the brackets ( )."
+          ],
+          "sections": [
+            {
+              "title": "SECTION A (15 Marks)",
+              "questions": [
+                {
+                  "kind": "pick",
+                  "types": [
+                    "mcq"
+                  ],
+                  "heading": "Choose the correct option:",
+                  "count": 10,
+                  "marksEach": 0.5,
+                  "anyMarks": true
+                },
+                {
+                  "kind": "pick",
+                  "types": [
+                    "name"
+                  ],
+                  "heading": "Name the following.",
+                  "count": 5,
+                  "marksEach": 1,
+                  "anyMarks": true
+                },
+                {
+                  "kind": "pick",
+                  "types": [
+                    "analogy"
+                  ],
+                  "heading": "Complete the following analogies:",
+                  "count": 5,
+                  "marksEach": 1,
+                  "anyMarks": true
+                }
+              ]
+            },
+            {
+              "title": "SECTION B (10 marks)",
+              "questions": [
+                {
+                  "kind": "pick",
+                  "types": [
+                    "difference"
+                  ],
+                  "heading": "Differentiate between the following terms.",
+                  "count": 2,
+                  "marksEach": 1,
+                  "anyMarks": true,
+                  "onePoint": true
+                },
+                {
+                  "kind": "pick",
+                  "types": [
+                    "reason"
+                  ],
+                  "heading": "Give reasons for the following.",
+                  "count": 2,
+                  "marksEach": 1,
+                  "anyMarks": true
+                },
+                {
+                  "kind": "picture",
+                  "heading": "Study the diagrams given below and answer the following questions.",
+                  "count": 2,
+                  "marksEach": 2,
+                  "anyMarks": true
+                },
+                {
+                  "kind": "passage",
+                  "heading": "Case study:",
+                  "count": 1,
                   "marksEach": 2
                 }
               ]

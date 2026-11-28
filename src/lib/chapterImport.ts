@@ -173,8 +173,8 @@ export function questionLine(q: BankQuestion): { text: string; answer: string } 
 }
 
 /** Sections of the school paper that this chapter can't fill yet, with the question types they need. */
-export function shortfall(spec: PaperSpec, bank: ChapterBank): { heading: string; types: string[]; have: number; need: number }[] {
-  const paper = generatePaper(spec, [bank], 1);
+export function shortfall(spec: PaperSpec, bank: ChapterBank | ChapterBank[]): { heading: string; types: string[]; have: number; need: number }[] {
+  const paper = generatePaper(spec, Array.isArray(bank) ? bank : [bank], 1);
   const got = new Map<string, number>();
   for (const q of paper.sections.flatMap((s) => s.questions)) got.set(q.heading, (got.get(q.heading) ?? 0) + q.marks);
   const out: { heading: string; types: string[]; have: number; need: number }[] = [];
@@ -186,4 +186,16 @@ export function shortfall(spec: PaperSpec, bank: ChapterBank): { heading: string
     out.push({ heading: q.heading, types, have, need });
   }
   return out;
+}
+
+/** Add questions Claude wrote later (a top-up) to a saved chapter, keeping ids unique. */
+export function extendBank(bank: ChapterBank, extra: BankJson): ChapterBank {
+  const more = toBank([extra], bank.subjectId, bank.subject, bank.grade).questions;
+  const start = bank.questions.length;
+  return { ...bank, questions: [...bank.questions, ...more.map((q, i) => ({ ...q, id: `q${start + i + 1}` }))] };
+}
+
+/** A saved chapter as plain text (questions with answers), the source for a top-up. */
+export function bankAsText(bank: ChapterBank): string {
+  return `${bank.subject} · ${bank.chapter}\n` + bank.questions.map((q) => { const l = questionLine(q); return `- ${l.text} → ${l.answer}`; }).join('\n');
 }

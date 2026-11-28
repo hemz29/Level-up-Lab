@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { allBanks, banksBySubject } from '../data/questions';
-import { generatePaper, newSeed, paperSpecMarks, paperSpecs, type Paper } from '../engine/worksheet';
+import { generatePaper, newSeed, paperSpecMarks, paperSpecs, resolveSpec, type Paper } from '../engine/worksheet';
 import { PaperView } from '../components/PaperView';
 import { hashPin } from '../lib/pin';
+import { authHeader } from '../lib/supabase';
+import { bankAsText, extendBank, shortfall, type BankJson } from '../lib/chapterImport';
 import { play } from '../lib/sound';
 import type { SavedPaper } from '../types';
 
@@ -23,15 +25,38 @@ export function Worksheets() {
   const first = subjects.find((x) => x.subjectId === wanted) ?? subjects[0];
   const [subjectId, setSubjectId] = useState(first?.subjectId);
   const schoolPapers = (s.customPapers ?? []).filter((p) => p.forSubject === subjectId);
-  // a subject with its own school paper uses only that format (the built-in layouts are History/Geography's)
-  const specs = schoolPapers.length ? schoolPapers : paperSpecs();
-  const [specIdRaw, setSpecId] = useState(() => (s.customPapers ?? []).find((p) => p.forSubject === first?.subjectId)?.id ?? 'unit-test');
+  // a subject with its own school format(s) offers only those: built-in layouts written for it
+  // (e.g. Biology's 25-mark Unit Test) and any read from a photo; other subjects get the usual set
+  const ownBuiltIn = paperSpecs().filter((p) => p.subjects?.[subjectId ?? '']).map((p) => resolveSpec(p, subjectId));
+  const specs = ownBuiltIn.length || schoolPapers.length ? [...ownBuiltIn, ...schoolPapers] : paperSpecs();
+  const [specIdRaw, setSpecId] = useState('unit-test');
   const specId = specs.some((x) => x.id === specIdRaw) ? specIdRaw : (specs.find((x) => x.id === 'unit-test') ?? specs[0]).id;
   const [bankIds, setBankIds] = useState<string[]>(() => first?.banks.map((b) => b.id) ?? []);
   const [open, setOpen] = useState<SavedPaper | null>(null);
 
   const subject = subjects.find((x) => x.subjectId === subjectId);
   const spec = specs.find((x) => x.id === specId)!;
+  const [filling, setFilling] = useState(false);
+  const [fillErr, setFillErr] = useState('');
+  const chosenBanks = allBanks(s.customBanks).filter((b) => bankIds.includes(b.id));
+  const ownChapter = (s.customBanks ?? []).find((b) => bankIds.includes(b.id));
+  const gaps = ownChapter ? shortfall(resolveSpec(spec, subjectId), chosenBanks) : [];
+  const fill = async () => {
+    if (!ownChapter) return;
+    setFilling(true); setFillErr('');
+    try {
+      const res = await fetch('/api/generate-chapter', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(await authHeader()) },
+        body: JSON.stringify({ step: 'questions', sourceText: bankAsText(ownChapter), types: [...new Set(gaps.flatMap((g) => g.types))], layout: resolveSpec(spec, subjectId), subject: ownChapter.subject, grade: ownChapter.grade }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? `Server said ${res.status}`);
+      s.addCustomChapter(extendBank(ownChapter, (json as { bank: BankJson }).bank));
+      play('unlock');
+    } catch (e) { setFillErr((e as Error).message); }
+    setFilling(false);
+  };
 
   if (open) return <PaperScreen saved={open} onBack={() => setOpen(null)} onNew={(p) => setOpen(p)} />;
 
@@ -73,7 +98,7 @@ export function Worksheets() {
               <button key={x.subjectId} className={subjectId === x.subjectId ? 'on' : ''} onClick={() => {
                 setSubjectId(x.subjectId); setBankIds(x.banks.map((b) => b.id));
                 const own = (s.customPapers ?? []).find((p) => p.forSubject === x.subjectId);
-                if (own) setSpecId(own.id);
+                if (own && !paperSpecs().some((p) => p.subjects?.[x.subjectId])) setSpecId(own.id);
               }}>{x.subject}</button>
             ))}
           </div>
@@ -89,6 +114,18 @@ export function Worksheets() {
         </div>
         <p className="muted small">Add more chapters from your phone: Parent → Add a chapter.</p>
       </div>
+
+      {gaps.length > 0 && (
+        <div className="card hint-card stack">
+          <strong>⚠️ This chapter doesn't have enough questions yet for a full {paperSpecMarks(resolveSpec(spec, subjectId))}-mark paper:</strong>
+          <ul className="todo">{gaps.map((g) => <li key={g.heading}>{g.heading.replace(/[:.]$/, '')}: {g.have} of {g.need} marks</li>)}</ul>
+          <div className="row wrap">
+            <button className="btn primary" disabled={filling} onClick={fill}>{filling ? 'Writing questions… (about a minute)' : '✨ Fill these from the chapter'}</button>
+            <span className="muted small">Claude writes the missing kinds of questions from this chapter's existing questions. No photos needed.</span>
+          </div>
+          {fillErr && <p className="error small">{fillErr}</p>}
+        </div>
+      )}
 
       <div className="card row wrap">
         <label className="field inline grow"><span>School name on the paper (optional)</span>

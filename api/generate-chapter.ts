@@ -13,7 +13,7 @@ const MODEL = 'claude-opus-5-5';
 const MAX_IMAGES = 24;
 
 type Img = { media_type: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'; data?: string; file_id?: string };
-interface Body { step?: unknown; images?: unknown; subject?: unknown; layout?: unknown; types?: unknown; grade?: unknown }
+interface Body { step?: unknown; images?: unknown; sourceText?: unknown; subject?: unknown; layout?: unknown; types?: unknown; grade?: unknown }
 
 const QTYPES = ['mcq', 'fill', 'analogy', 'name', 'define', 'match', 'reason', 'difference', 'short', 'long', 'passage', 'picture', 'stimulus'] as const;
 
@@ -175,7 +175,9 @@ export default async function handler(req: Req, res: Res) {
     if (!process.env.ANTHROPIC_API_KEY) throw Object.assign(new Error('Add ANTHROPIC_API_KEY in Vercel to switch this on.'), { status: 500 });
     await requireGenerator(req);
     const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as Body | undefined;
-    const imgs = images(body?.images);
+    // a top-up for a saved chapter sends the chapter's own questions and answers instead of photos
+    const sourceText = typeof body?.sourceText === 'string' ? body.sourceText.slice(0, 80000) : '';
+    const imgs = sourceText && body?.step === 'questions' ? [] : images(body?.images);
     try {
       if (body?.step === 'layout') {
         return { layout: await ask([...imageBlocks(imgs), { type: 'text', text: LAYOUT_PROMPT }], LAYOUT_SCHEMA, 16000) };
@@ -184,7 +186,10 @@ export default async function handler(req: Req, res: Res) {
         const types = Array.isArray(body.types) ? body.types.filter((t): t is string => (QTYPES as readonly string[]).includes(t as string)) : [];
         if (!types.length) throw Object.assign(new Error('No question types asked for'), { status: 400 });
         const subject = typeof body.subject === 'string' ? body.subject.slice(0, 60) : '';
-        return { bank: await ask([...imageBlocks(imgs), { type: 'text', text: questionsPrompt(subject, body.layout ?? null, types, body.grade) }], BANK_SCHEMA, 48000, false) };
+        const source: Anthropic.Beta.BetaContentBlockParam[] = sourceText
+          ? [{ type: 'text', text: `There are no photos this time. Here is what is known about the chapter: its existing question bank with answers, written earlier from the textbook pages. Use only these facts.\n\n${sourceText}` }]
+          : imageBlocks(imgs);
+        return { bank: await ask([...source, { type: 'text', text: questionsPrompt(subject, body.layout ?? null, types, body.grade) }], BANK_SCHEMA, 48000, false) };
       }
       throw Object.assign(new Error('Unknown step'), { status: 400 });
     } catch (e) {
