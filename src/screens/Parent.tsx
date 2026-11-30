@@ -1,11 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore, snapshot } from '../store';
 import { config } from '../config';
 import { toCsv } from '../engine/csv';
 import { todayKey } from '../engine/dates';
 import { getImage } from '../lib/db';
 import { closeChild, eraseActiveChild, forgetLocalChild, storeImage } from '../lib/sync';
-import { deleteAccount, deleteChild } from '../lib/cloud';
+import { deleteAccount, deleteChild, listChildren, setChildEmail } from '../lib/cloud';
 import { useAccount } from '../lib/account';
 import { hashPin } from '../lib/pin';
 import { chapterTitle, subjectById } from '../store/selectors';
@@ -95,12 +95,20 @@ function ParentInner({ go }: { go: (s: Screen) => void }) {
       {account.mode === 'cloud' && (
         <div className="card">
           <h2>Account</h2>
-          <p className="muted">Signed in as <strong>{account.email}</strong>. Daily reports go to this address. {s.profile?.name}'s progress is saved to your account, so it's there on any device you sign in on.</p>
-          <div className="row wrap">
-            <button className="btn" onClick={account.switchChild}>Switch child</button>
-            <button className="btn" onClick={account.signOut}>Sign out</button>
-            {account.isAdmin && <button className="btn" onClick={account.openAdmin}>Admin dashboard</button>}
-          </div>
+          {account.role === 'child' ? (
+            <>
+              <p className="muted">{s.profile?.name} is signed in as <strong>{account.email}</strong>. Progress is saved to the family account, so it's the same on every device.</p>
+              <div className="row wrap"><button className="btn" onClick={account.signOut}>Sign out</button></div>
+            </>
+          ) : (
+            <>
+              <p className="muted">Signed in as <strong>{account.email}</strong>. Daily reports go to this address. {s.profile?.name}'s progress is saved to your account, so it's there on any device you sign in on.</p>
+              <ChildEmail childId={account.childId} name={s.profile?.name ?? 'your child'} />
+              <div className="row wrap">
+                <button className="btn" onClick={account.switchChild}>Switch child</button>
+                <button className="btn" onClick={account.signOut}>Sign out</button>
+                {account.isAdmin && <button className="btn" onClick={account.openAdmin}>Admin dashboard</button>}
+              </div>
           <details>
             <summary>Remove or delete</summary>
             <div className="stack">
@@ -121,6 +129,8 @@ function ParentInner({ go }: { go: (s: Screen) => void }) {
               </div>
             </div>
           </details>
+            </>
+          )}
         </div>
       )}
 
@@ -200,6 +210,36 @@ function ParentInner({ go }: { go: (s: Screen) => void }) {
         <h2>Start over</h2>
         <button className="btn ghost" onClick={async () => { if (confirm(`Erase ALL of ${s.profile?.name}'s progress? Download a backup first!`) && confirm('Really erase everything?')) await eraseActiveChild(); }}>Erase this child's progress</button>
       </div>
+    </div>
+  );
+}
+
+/** The email a child uses to sign in on their own device and go straight to their lab. */
+function ChildEmail({ childId, name }: { childId: string; name: string }) {
+  const [email, setEmail] = useState('');
+  const [saved, setSaved] = useState<string | null>(null);
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    listChildren().then((rows) => { const e = rows.find((r) => r.id === childId)?.child_email ?? ''; setSaved(e); setEmail(e); }).catch(() => setSaved(''));
+  }, [childId]);
+  const save = async (value: string | null) => {
+    setBusy(true); setMsg('');
+    try { await setChildEmail(childId, value); setSaved(value ?? ''); setEmail(value ?? ''); setMsg(value ? `Saved. ${name} can now sign in with this email as a Student.` : 'Removed.'); }
+    catch (e) { setMsg((e as Error).message); }
+    setBusy(false);
+  };
+  return (
+    <div className="stack child-email">
+      <label className="field"><span>{name}'s own sign-in email (for their device)</span>
+        <div className="row wrap">
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="e.g. child@example.com" autoComplete="off" />
+          <button className="btn" disabled={busy || !email.includes('@') || email.trim().toLowerCase() === saved} onClick={() => save(email)}>Save</button>
+          {saved && <button className="btn ghost small" disabled={busy} onClick={() => save(null)}>Remove</button>}
+        </div>
+      </label>
+      <p className="muted small">On {name}'s laptop: open Level-Up Lab, choose <strong>Student</strong>, and sign in with this email. {name} goes straight to their own lab and can't see other children or your account settings.</p>
+      {msg && <p className="small">{msg}</p>}
     </div>
   );
 }

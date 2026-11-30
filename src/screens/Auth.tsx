@@ -13,8 +13,14 @@ export function Brand() {
   );
 }
 
-/** Parents sign in with their email and a 6-digit code. No passwords, and children never need an email. */
+/** Who is signing in on this device: a parent (family account) or a child (their own email, added by a parent). */
+export type Role = 'parent' | 'child';
+export function savedRole(): Role { try { return localStorage.getItem('lul-role') === 'child' ? 'child' : 'parent'; } catch { return 'parent'; } }
+
+/** Sign in with an email link (or 6-digit code). No passwords. Parents and children each use their own email. */
 export function SignIn() {
+  const [role, setRoleState] = useState<Role>(savedRole);
+  const setRole = (r: Role) => { setRoleState(r); try { localStorage.setItem('lul-role', r); } catch { /* ignore */ } };
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'email' | 'code'>('email');
@@ -33,14 +39,20 @@ export function SignIn() {
             setBusy(false);
             if (error) setErr(error.message); else setStep('code');
           }}>
-            <h2>Parent sign-in</h2>
-            <p className="muted">Grown-ups sign in, then pick which child is studying. We'll email you a sign-in link. No password needed.</p>
-            <label className="field"><span>Parent's email</span>
+            <div className="tabs role-tabs" role="tablist" aria-label="Who is signing in?">
+              <button type="button" role="tab" aria-selected={role === 'parent'} className={role === 'parent' ? 'on' : ''} onClick={() => setRole('parent')}>👩 Parent</button>
+              <button type="button" role="tab" aria-selected={role === 'child'} className={role === 'child' ? 'on' : ''} onClick={() => setRole('child')}>🎒 Student</button>
+            </div>
+            <h2>{role === 'parent' ? 'Parent sign-in' : 'Student sign-in'}</h2>
+            <p className="muted">{role === 'parent'
+              ? 'Grown-ups sign in to set up their children and see how they are doing. We\'ll email you a sign-in link. No password needed.'
+              : 'Use the email your parent added for you in Level-Up Lab. We\'ll email you a sign-in link, and you go straight to your own lab.'}</p>
+            <label className="field"><span>{role === 'parent' ? 'Parent\'s email' : 'Your email'}</span>
               <input type="email" required autoFocus autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
             </label>
             {err && <p className="error">{err}</p>}
             <button className="btn primary big" disabled={busy || !email.includes('@')}>{busy ? 'Sending…' : 'Email me a sign-in link'}</button>
-            <p className="muted small">By continuing you confirm you are the child's parent or guardian. <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy</a></p>
+            <p className="muted small">{role === 'parent' ? 'By continuing you confirm you are the child\'s parent or guardian. ' : ''}<a href="/privacy.html" target="_blank" rel="noreferrer">Privacy</a></p>
           </form>
         ) : (
           <form className="stack" onSubmit={async (e) => {
@@ -141,6 +153,24 @@ export function ChildPicker({ userId, email, children, onPick, onChanged, onSign
             {onAdmin && <button className="btn small" onClick={onAdmin}>Admin dashboard</button>}
             <button className="btn ghost small" onClick={onSignOut}>Sign out</button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A student signed in with an email no parent has added yet. */
+export function NotLinked({ email, onSignOut, onParent }: { email: string; onSignOut: () => void; onParent: () => void }) {
+  return (
+    <div className="setup">
+      <Brand />
+      <div className="card narrow stack">
+        <h2>Almost there!</h2>
+        <p><strong>{email}</strong> isn't linked to a student yet.</p>
+        <p className="muted">Ask your parent to open Level-Up Lab on their device, go to <strong>Parent → Account</strong>, and add this email next to your name. Then sign in again here.</p>
+        <div className="row wrap">
+          <button className="btn primary" onClick={onSignOut}>Sign out</button>
+          <button className="btn ghost" onClick={onParent}>I'm actually a parent</button>
         </div>
       </div>
     </div>

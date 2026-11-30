@@ -4,7 +4,8 @@ import { authHeader, supabase } from './supabase';
 
 export const CONSENT_VERSION = '2026-11-v1';
 
-export interface ChildRow { id: string; nickname: string; created_at: string }
+/** parent_id tells a parent's own children apart from the signed-in child's own row (child sign-in). */
+export interface ChildRow { id: string; nickname: string; created_at: string; parent_id?: string; child_email?: string | null }
 
 function db() {
   if (!supabase) throw new Error('Cloud is not configured');
@@ -25,13 +26,19 @@ export async function acceptConsent(userId: string) {
 }
 
 export async function listChildren(): Promise<ChildRow[]> {
-  return check(await db().from('children').select('id, nickname, created_at').order('created_at')) ?? [];
+  return check(await db().from('children').select('id, nickname, created_at, parent_id, child_email').order('created_at')) ?? [];
 }
 
 export async function createChild(userId: string, nickname: string): Promise<ChildRow> {
   const row = check(await db().from('children').insert({ parent_id: userId, nickname }).select('id, nickname, created_at').single());
   if (!row) throw new Error('Could not add the child');
   return row as ChildRow;
+}
+
+/** The email a child signs in with on their own device (null to remove it). */
+export async function setChildEmail(childId: string, email: string | null) {
+  const r = await db().from('children').update({ child_email: email ? email.trim().toLowerCase() : null }).eq('id', childId);
+  if (r.error) throw new Error(/duplicate|unique/i.test(r.error.message) ? 'That email is already used by another child.' : /check/i.test(r.error.message) ? 'That doesn\'t look like an email address.' : r.error.message);
 }
 
 export async function deleteChild(childId: string) {

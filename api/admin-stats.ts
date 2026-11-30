@@ -10,7 +10,7 @@ export default async function handler(req: Req, res: Res) {
 
     const db = serviceClient();
     const [children, stats, feedback, users] = await Promise.all([
-      db.from('children').select('id, parent_id, nickname, created_at'),
+      db.from('children').select('id, parent_id, nickname, created_at, child_email'),
       db.from('child_stats').select('child_id, stats, last_active, updated_at'),
       db.from('feedback').select('child_id, week_start, rating, comment').order('week_start', { ascending: false }),
       db.auth.admin.listUsers({ perPage: 1000 }),
@@ -19,7 +19,9 @@ export default async function handler(req: Req, res: Res) {
     if (users.error) throw new Error(users.error.message);
 
     const statsBy = new Map((stats.data ?? []).map((s) => [s.child_id, s]));
-    const families = users.data.users.map((u) => ({
+    // children who sign in with their own email are part of their parent's family, not families of their own
+    const childEmails = new Set((children.data ?? []).map((c) => (c.child_email ?? '').toLowerCase()).filter(Boolean));
+    const families = users.data.users.filter((u) => !childEmails.has((u.email ?? '').toLowerCase())).map((u) => ({
       parentEmail: u.email ?? '(no email)',
       signedUpAt: u.created_at,
       lastSignIn: u.last_sign_in_at ?? null,

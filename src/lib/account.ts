@@ -3,6 +3,8 @@ import { createContext, useContext } from 'react';
 /** Who is signed in and which child is studying. "local" mode = no Supabase configured (single device). */
 export interface Account {
   mode: 'cloud' | 'local';
+  /** 'child' when a child signed in with their own email: no child switching, no account settings */
+  role: 'parent' | 'child';
   email?: string;
   childId: string;
   childNickname?: string;

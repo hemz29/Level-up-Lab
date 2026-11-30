@@ -26,7 +26,7 @@ import { ChessRoom } from './screens/ChessRoom';
 import { RunnerRoom } from './screens/RunnerRoom';
 import { QuizRoom } from './screens/QuizRoom';
 import { MusicRoom } from './screens/MusicRoom';
-import { ChildPicker, Consent, SignIn } from './screens/Auth';
+import { ChildPicker, Consent, NotLinked, SignIn, savedRole, type Role } from './screens/Auth';
 import { Celebration } from './components/Celebration';
 
 if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('go') === 'add-chapter') {
@@ -58,7 +58,7 @@ function LocalRoot() {
   const [ready, setReady] = useState(false);
   useEffect(() => { openChild('local').then(() => setReady(true)); }, []);
   const account: Account = {
-    mode: 'local', childId: 'local', isAdmin: false,
+    mode: 'local', role: 'parent', childId: 'local', isAdmin: false,
     switchChild: () => undefined, signOut: () => undefined, openAdmin: () => undefined, childRemoved: () => undefined,
   };
   if (!ready) return <Loading />;
@@ -82,6 +82,10 @@ function CloudRoot() {
   }, []);
 
   const userId = session?.user.id;
+  // a child who signed in with their own email sees only their own row (added by a parent)
+  const selfChild = children?.find((c) => c.parent_id && c.parent_id !== userId) ?? null;
+  const ownChildren = children?.filter((c) => !c.parent_id || c.parent_id === userId);
+  const [role, setRole] = useState<Role>(savedRole);
   const refreshChildren = useCallback(() => cloud.listChildren().then(setChildren).catch((e) => setErr(e.message)), []);
 
   useEffect(() => {
@@ -91,9 +95,12 @@ function CloudRoot() {
     cloud.isAdmin().then(setIsAdmin);
   }, [userId, refreshChildren]);
 
+  // a signed-in child goes straight to their own lab
+  useEffect(() => { if (selfChild && !child) setChild(selfChild); }, [selfChild?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // remember the last child picked on this device
   useEffect(() => {
-    if (children && !child) {
+    if (children && !child && !selfChild) {
       const last = localStorageGet('lastChild');
       const found = children.find((c) => c.id === last);
       if (found) setChild(found);
@@ -113,13 +120,17 @@ function CloudRoot() {
   if (err) return <div className="setup"><div className="card narrow"><p className="error">{err}</p><button className="btn" onClick={() => location.reload()}>Try again</button></div></div>;
   if (session === undefined) return <Loading />;
   if (!session) return <SignIn />;
-  if (consent === undefined || children === undefined) return <Loading />;
-  if (!consent) return <Consent userId={session.user.id} onDone={() => setConsent(true)} onSignOut={signOut} />;
+  if (children === undefined) return <Loading />;
+  if (!selfChild && role === 'child' && !ownChildren?.length) {
+    return <NotLinked email={session.user.email ?? ''} onSignOut={signOut} onParent={() => { try { localStorage.setItem('lul-role', 'parent'); } catch { /* ignore */ } setRole('parent'); }} />;
+  }
+  if (!selfChild && consent === undefined) return <Loading />;
+  if (!selfChild && !consent) return <Consent userId={session.user.id} onDone={() => setConsent(true)} onSignOut={signOut} />;
   if (adminOpen) return <div className="app"><main><Admin onBack={() => setAdminOpen(false)} /></main></div>;
   if (!child) {
     return (
       <ChildPicker
-        userId={session.user.id} email={session.user.email ?? ''} children={children}
+        userId={session.user.id} email={session.user.email ?? ''} children={ownChildren ?? []}
         onPick={setChild} onChanged={refreshChildren} onSignOut={signOut}
         onAdmin={isAdmin ? () => setAdminOpen(true) : undefined}
       />
@@ -128,7 +139,7 @@ function CloudRoot() {
   if (!loaded) return <Loading text={`Opening ${child.nickname}'s lab…`} />;
 
   const account: Account = {
-    mode: 'cloud', email: session.user.email, childId: child.id, childNickname: child.nickname, isAdmin,
+    mode: 'cloud', role: selfChild ? 'child' : 'parent', email: session.user.email, childId: child.id, childNickname: child.nickname, isAdmin,
     switchChild, signOut, openAdmin: async () => { await switchChild(); setAdminOpen(true); },
     childRemoved: async () => { await switchChild(); await refreshChildren(); },
   };
@@ -182,7 +193,7 @@ function AppShell() {
           {updateReady && !activeBlock && <button className="btn small primary" onClick={applyUpdate} title="A new version of Level-Up Lab is ready">✨ Update</button>}
           {account.mode === 'cloud' && sync === 'offline' && <span className="pill small" title="Saved on this device. It will sync when you're back online.">Offline</span>}
           <button className="btn ghost small" onClick={() => setMuted(!muted)} aria-label={muted ? 'Turn sound on' : 'Mute sound'}>{muted ? '🔇' : '🔊'}</button>
-          {!inRoom && account.mode === 'cloud' && <button className="btn ghost small" onClick={account.switchChild} title="Switch child">{profile.name} ▾</button>}
+          {!inRoom && account.mode === 'cloud' && account.role === 'parent' && <button className="btn ghost small" onClick={account.switchChild} title="Switch child">{profile.name} ▾</button>}
           {!inRoom && <button className="btn ghost small" onClick={() => go('parent')}>Parent</button>}
         </div>
       </header>
