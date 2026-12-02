@@ -70,7 +70,22 @@ function writeBackup() {
   try { localStorage.setItem(backupKey(activeChild), JSON.stringify({ state: snapshot(), updatedAt: new Date().toISOString() })); } catch { /* full or private mode */ }
 }
 
-export async function openChild(childId: string): Promise<void> {
+/**
+ * Progress saved on this device before sign-in was switched on (single-device mode keeps it under
+ * the id "local"). It is never deleted; the first time a child is opened after signing in, it can be
+ * added to that child's account.
+ */
+export async function progressFromBefore(): Promise<{ name?: string; blocks: number; saved: Saved } | null> {
+  try {
+    if (localStorage.getItem('lul-local-imported')) return null;
+  } catch { /* ignore */ }
+  const saved = await readLocal('local').catch(() => null);
+  if (!saved?.state?.profile) return null;
+  return { name: saved.state.profile.name, blocks: Object.values(saved.state.blocks ?? {}).filter((b) => b.completedGate).length, saved };
+}
+export function markProgressFromBeforeHandled() { try { localStorage.setItem('lul-local-imported', new Date().toISOString()); } catch { /* ignore */ } }
+
+export async function openChild(childId: string, adopt?: Saved): Promise<void> {
   await closeChild();
   activeChild = childId;
   const local = await readLocal(childId);
@@ -86,6 +101,23 @@ export async function openChild(childId: string): Promise<void> {
     } catch {
       setStatus('offline');
       dirtyCloud = true;
+    }
+  }
+  if (adopt) {
+    // add this device's progress from before sign-in: everything in both copies is kept
+    best = best ? { state: mergeStates(best.state, adopt.state), updatedAt: new Date().toISOString() } : { state: adopt.state, updatedAt: new Date().toISOString() };
+    dirtyCloud = true;
+    // drawings and chapter diagrams live beside the progress: send this device's copies up too
+    if (cloudEnabled) {
+      const ids = [
+        ...(adopt.state.gallery ?? []).map((g) => g.id),
+        ...Object.values(adopt.state.creature?.customArt ?? {}).filter((x): x is string => !!x),
+        ...(adopt.state.customBanks ?? []).flatMap((b) => b.questions.map((q) => (q.type === 'picture' && q.image?.startsWith('img:') ? q.image.slice(4) : ''))).filter(Boolean),
+      ];
+      for (const id of new Set(ids)) {
+        const url = await getImage(id).catch(() => undefined);
+        if (url) await cloud.saveImage(childId, id, url).catch(() => undefined);
+      }
     }
   }
   useStore.getState().replaceAll(best?.state ?? initialState());

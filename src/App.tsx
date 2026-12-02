@@ -6,7 +6,7 @@ import { unsentReportDay } from './store/selectors';
 import { cloudEnabled, supabase } from './lib/supabase';
 import * as cloud from './lib/cloud';
 import type { ChildRow } from './lib/cloud';
-import { closeChild, onSyncStatus, openChild, type SyncStatus } from './lib/sync';
+import { closeChild, onSyncStatus, openChild, type SyncStatus, progressFromBefore, markProgressFromBeforeHandled } from './lib/sync';
 import { AccountContext, useAccount, type Account } from './lib/account';
 import { useUpdateAvailable } from './lib/appUpdate';
 import { Setup } from './screens/Setup';
@@ -111,7 +111,18 @@ function CloudRoot() {
     if (!child) return;
     setLoaded(false);
     localStorageSet('lastChild', child.id);
-    openChild(child.id).then(() => setLoaded(true));
+    // first sign-in on a device that was used before accounts: offer its progress to this child
+    void (async () => {
+      const before = await progressFromBefore();
+      let adopt;
+      if (before) {
+        const same = !!before.name && before.name.trim().toLowerCase() === child.nickname.trim().toLowerCase();
+        if (same || window.confirm(`This laptop has study progress from before sign-in${before.name ? ` (${before.name}, ${before.blocks} blocks)` : ''}. Add it to ${child.nickname}'s account?`)) adopt = before.saved;
+        markProgressFromBeforeHandled();
+      }
+      await openChild(child.id, adopt);
+      setLoaded(true);
+    })();
   }, [child]);
 
   const signOut = async () => { await closeChild(); setChild(null); setLoaded(false); await supabase!.auth.signOut(); };
