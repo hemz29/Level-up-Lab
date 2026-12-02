@@ -25,8 +25,10 @@ const updateSW = registerSW({
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void reg.update(); });
   },
   onNeedRefresh() {
-    const busy = !!useStore.getState().activeBlock;
-    if (!busy && Date.now() - openedAt < 8000) { apply(); return; }
+    const st = useStore.getState();
+    const busy = !!st.activeBlock;
+    // before anyone is in the app (sign-in, picking a child) there's nothing to interrupt
+    if (!st.hydrated || (!busy && Date.now() - openedAt < 8000)) { apply(); return; }
     waiting = true;
     listeners.forEach((l) => l(true));
     const onHide = () => {
