@@ -7,10 +7,20 @@ export interface Res { status(code: number): Res; json(body: unknown): void; set
 
 let service: SupabaseClient | null = null;
 
+/** The Supabase address as pasted into Vercel, tidied (quotes, spaces, missing https://, extra path). */
+function cleanUrl(raw?: string): string {
+  let u = (raw ?? '').trim().replace(/^['"]+|['"]+$/g, '').trim();
+  if (!u) return '';
+  const dash = /supabase\.com\/dashboard\/project\/([a-z0-9]+)/i.exec(u);
+  if (dash) return `https://${dash[1]}.supabase.co`;
+  if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
+  try { const x = new URL(u); return `${x.protocol}//${x.host}`; } catch { return u; }
+}
+
 /** Server-only client with the service-role key (bypasses row-level security). Never sent to browsers. */
 export function serviceClient(): SupabaseClient {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = cleanUrl(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL);
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim().replace(/^['"]+|['"]+$/g, '');
   if (!url || !key) throw Object.assign(new Error('Accounts are not configured yet'), { status: 500 });
   service ??= createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   return service;

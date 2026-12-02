@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase, supabaseAddress } from '../lib/supabase';
 import * as cloud from '../lib/cloud';
 import type { ChildRow } from '../lib/cloud';
 
@@ -16,7 +16,7 @@ export function Brand() {
 /** Plain words for the sign-in problems a family can actually fix. */
 function friendlyAuthError(m: string): string {
   if (/json|failed to fetch|networkerror|load failed|unexpected end/i.test(m)) {
-    return "Can't reach the sign-in service. If you set this app up: check the Supabase project isn't paused, and that VITE_SUPABASE_URL in Vercel is exactly the Project URL (https://….supabase.co), then redeploy.";
+    return `Can't reach the sign-in service (address in use: ${supabaseAddress || 'none'}). If you set this app up: it should be https://<your project id>.supabase.co, and VITE_SUPABASE_ANON_KEY should be the anon / publishable key. Then redeploy.`;
   }
   if (/rate limit|too many/i.test(m)) return 'Too many sign-in emails just now. Please wait a few minutes and try again (check your inbox and spam for an earlier email too).';
   return m;
