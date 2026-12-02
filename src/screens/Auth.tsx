@@ -13,6 +13,15 @@ export function Brand() {
   );
 }
 
+/** Plain words for the sign-in problems a family can actually fix. */
+function friendlyAuthError(m: string): string {
+  if (/json|failed to fetch|networkerror|load failed|unexpected end/i.test(m)) {
+    return "Can't reach the sign-in service. If you set this app up: check the Supabase project isn't paused, and that VITE_SUPABASE_URL in Vercel is exactly the Project URL (https://….supabase.co), then redeploy.";
+  }
+  if (/rate limit|too many/i.test(m)) return 'Too many sign-in emails just now. Please wait a few minutes and try again (check your inbox and spam for an earlier email too).';
+  return m;
+}
+
 /** Who is signing in on this device: a parent (family account) or a child (their own email, added by a parent). */
 export type Role = 'parent' | 'child';
 export function savedRole(): Role { try { return localStorage.getItem('lul-role') === 'child' ? 'child' : 'parent'; } catch { return 'parent'; } }
@@ -35,9 +44,12 @@ export function SignIn() {
           <form className="stack" onSubmit={async (e) => {
             e.preventDefault();
             setBusy(true); setErr('');
-            const { error } = await supabase!.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: window.location.origin } });
+            let error: { message: string } | null = null;
+            try {
+              ({ error } = await supabase!.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: window.location.origin } }));
+            } catch (x) { error = { message: (x as Error).message }; }
             setBusy(false);
-            if (error) setErr(error.message); else setStep('code');
+            if (error) setErr(friendlyAuthError(error.message)); else setStep('code');
           }}>
             <div className="tabs role-tabs" role="tablist" aria-label="Who is signing in?">
               <button type="button" role="tab" aria-selected={role === 'parent'} className={role === 'parent' ? 'on' : ''} onClick={() => setRole('parent')}>👩 Parent</button>
