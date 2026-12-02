@@ -12,6 +12,7 @@ import { chapterTitle, subjectById } from '../store/selectors';
 import { PinGate } from '../components/PinGate';
 import { ParentStats } from '../components/ParentStats';
 import { TEMPLATES } from '../data/templates';
+import { SCHOOL_TEMPLATES, usesSchoolContent } from '../data/packs/school';
 import type { AppState } from '../types';
 import type { Screen } from '../App';
 
@@ -32,9 +33,9 @@ function AddChapterCard({ go }: { go: (s: Screen) => void }) {
   const mine = s.customBanks ?? [];
   return (
     <div className="card">
-      <h2>📷 Add a chapter for worksheets</h2>
-      <p>Photograph a textbook chapter and the school's question paper (with your phone's camera, via a QR code). Claude writes the questions and copies the paper's format; you check them before they're saved.</p>
-      <div className="row wrap"><button className="btn primary" onClick={() => go('add-chapter')}>Add a chapter</button></div>
+      <h2>📷 Add your school's material</h2>
+      <p>Upload your school's material with your phone's camera (via a QR code) or as PDFs: a <strong>textbook chapter</strong> (Claude writes the questions), a <strong>sample question paper</strong> (worksheets copy its format), or the <strong>portions list</strong> (the chapters fill in). You check everything before it's saved.</p>
+      <div className="row wrap"><button className="btn primary" onClick={() => go('add-chapter')}>Add a chapter, paper or portions</button></div>
       {mine.length > 0 && (
         <>
           <h3>Chapters you've added</h3>
@@ -166,17 +167,18 @@ function ParentInner({ go }: { go: (s: Screen) => void }) {
 
       <div className="card">
         <h2>Chapter lists</h2>
-        <p className="muted">Load a ready-made list, or build your own in Plan → Subjects & exams.</p>
-        <div className="template-box">
+        <p className="muted">Upload your school's portions list or a textbook contents page and the chapters fill in by themselves. Or type them in Plan → Subjects & exams.</p>
+        <div className="row wrap"><button className="btn primary" onClick={() => { try { sessionStorage.setItem('lul-add-mode', 'portions'); } catch { /* ignore */ } go('add-chapter'); }}>🗂️ Upload a portions list</button></div>
+        {[...TEMPLATES, ...(account.isAdmin || usesSchoolContent(s) ? SCHOOL_TEMPLATES : [])].length > 0 && <div className="template-box">
           <strong>Load a school portions list</strong>
           <p className="muted small">Replaces all subjects and chapters with the list below (every chapter marked "In portion") and drafts a new plan from today. Logged study history is kept.</p>
-          {TEMPLATES.map((t) => (
+          {[...TEMPLATES, ...(account.isAdmin || usesSchoolContent(s) ? SCHOOL_TEMPLATES : [])].map((t) => (
             <div key={t.id} className="row wrap between">
               <span><strong>{t.name}</strong><br /><span className="muted small">{t.subjects.map((x) => x.name).join(' · ')}</span></span>
               <button className="btn small primary" onClick={() => { if (confirm(`Replace ${s.profile?.name ?? 'this child'}'s chapter lists with "${t.name}"?`)) { s.loadTemplate(t.id); setMsg(`Loaded "${t.name}" and drafted a new plan.`); } }}>Load</button>
             </div>
           ))}
-        </div>
+        </div>}
         <label className="switch"><input type="checkbox" checked={s.settings.chaptersReviewed} onChange={(e) => s.setChaptersReviewed(e.target.checked)} /> I've reviewed the chapter lists</label>
         <p className="muted small">Subjects, chapters, pasted portions and exam dates are edited in <strong>Plan → 1. Subjects & exams</strong>.</p>
       </div>

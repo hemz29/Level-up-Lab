@@ -833,3 +833,6 @@ main { max-width: 1180px; margin: 0 auto; padding: 24px; }
 .bar-fill { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; min-width: 2px; }
 .bar-num { color: var(--muted); font-size: 0.85rem; white-space: nowrap; min-width: 120px; text-align: right; }
 @media (max-width: 560px) { .bar-row { grid-template-columns: 1fr; gap: 4px; } }
+.add-modes { margin: 4px 0 10px; }
+.portions-subject { font-weight: 700; font-size: 1.05rem; max-width: 360px; }
+.review-list li > .grow { flex: 1; }

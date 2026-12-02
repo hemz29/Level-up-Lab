@@ -1,3 +1,18 @@
+# Families' own school material
+
+Nothing school-specific is built into the app for everyone: new children start with plain subjects
+(Mathematics, English, Science, Social Studies, Second Language) and generic paper layouts (practice,
+a 25-mark unit test, an 80-mark exam). Each family uploads their own, in Parent → Add your school's material:
+
+- **A chapter**: textbook pages (photos or PDF) → a question bank for worksheets (below).
+- **A sample paper**: one school test paper → that subject's paper format (sections, headings, marks).
+- **Portions / syllabus**: a portions list or contents page → subjects and chapters, marked in portion,
+  and a fresh plan.
+
+The owner family's own material (Raaga's school chapters, portions list and paper formats) lives in
+`src/data/packs/` and is added to a child's own data only for the owner account (ADMIN_EMAILS) or a
+child who already used it, once (`importSchoolPack`). Other families never see it.
+
 # Add a chapter from photos
 
 Parents can photograph (or upload a PDF of) a textbook chapter and a school question paper.

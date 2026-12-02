@@ -1,3 +1,4 @@
+import { SCHOOL_BANKS, SCHOOL_PACK_VERSION, SCHOOL_TEMPLATES, schoolPapers } from '../data/packs/school';
 import type { ChapterBank } from '../data/questions/types';
 import type { PaperSpec } from '../engine/worksheet';
 import { create } from 'zustand';
@@ -24,7 +25,7 @@ import { subjectsFromTemplate, TEMPLATES } from '../data/templates';
 export function seedSubjects(): Subject[] {
   return seed.subjects.map((s) => ({
     id: s.id, name: s.name, kind: s.kind as Subject['kind'], color: s.color,
-    chapters: s.chapters.map((c) => ({ ...c, subjectId: s.id, portionStatus: 'out' as PortionStatus, doneDates: [] })),
+    chapters: (s.chapters as Omit<Subject['chapters'][number], 'subjectId' | 'portionStatus' | 'doneDates'>[]).map((c) => ({ ...c, subjectId: s.id, portionStatus: 'out' as PortionStatus, doneDates: [] })),
   }));
 }
 
@@ -121,6 +122,9 @@ interface Actions {
   savePaper(p: Omit<SavedPaper, 'id' | 'createdAt'>): string;
   markPrinted(id: string): void;
   addCustomChapter(bank: ChapterBank, paper?: PaperSpec & { forSubject: string }): void;
+  importSchoolPack(): void;
+  applyPortions(list: { name: string; chapters: { number: number | null; title: string }[] }[]): void;
+  addPaperFormat(paper: PaperSpec & { forSubject: string }): void;
   removeCustomBank(id: string): void;
   setPaperScore(id: string, score?: number): void;
   removePaper(id: string): void;
@@ -404,7 +408,7 @@ export const useStore = create<Store>()(
 
         /** Replace the chapter lists with a ready-made portions list and draft a fresh plan from today. */
         loadTemplate: (templateId) => update((s) => {
-          const t = TEMPLATES.find((x) => x.id === templateId);
+          const t = [...TEMPLATES, ...SCHOOL_TEMPLATES].find((x) => x.id === templateId);
           if (!t) return {};
           const today = todayKey();
           const subjects = subjectsFromTemplate(t);
@@ -432,6 +436,47 @@ export const useStore = create<Store>()(
           customBanks: [...(s.customBanks ?? []).filter((b) => b.id !== bank.id), bank],
           customPapers: paper ? [...(s.customPapers ?? []).filter((p) => p.id !== paper.id), paper] : s.customPapers,
         })),
+        /** The owner family's school content becomes this child's own uploaded chapters and paper formats (once). */
+        importSchoolPack: () => update((s) => {
+          if (s.schoolPack === SCHOOL_PACK_VERSION) return {};
+          const haveB = new Set((s.customBanks ?? []).map((b) => b.id));
+          const haveP = new Set((s.customPapers ?? []).map((p) => p.id));
+          return {
+            customBanks: [...(s.customBanks ?? []), ...SCHOOL_BANKS.filter((b) => !haveB.has(b.id))],
+            customPapers: [...(s.customPapers ?? []), ...schoolPapers().filter((p) => !haveP.has(p.id))],
+            schoolPack: SCHOOL_PACK_VERSION,
+          };
+        }),
+        /**
+         * An uploaded portions list or contents page: listed chapters are "in portion" (added if new),
+         * other chapters of those subjects are out; new subjects are created; a fresh plan is drafted.
+         */
+        applyPortions: (list) => update((s) => {
+          const norm = (x: string) => x.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ' ').trim();
+          const subjects = s.subjects.map((x) => ({ ...x, chapters: [...x.chapters] }));
+          for (const item of list) {
+            if (!item.name.trim() || !item.chapters.length) continue;
+            let sub = subjects.find((x) => norm(x.name) === norm(item.name));
+            if (!sub) {
+              sub = { id: uid('subj'), name: item.name.trim(), kind: guessKind(item.name), color: nextColor(subjects.map((x) => x.color)), chapters: [] };
+              subjects.push(sub);
+            }
+            const target = sub;
+            const listed = new Set<string>();
+            item.chapters.forEach((c, i) => {
+              const found = target.chapters.find((x) => norm(x.title) === norm(c.title));
+              if (found) { found.portionStatus = 'in'; listed.add(found.id); return; }
+              const ch = { id: uid('ch'), subjectId: target.id, number: c.number ?? target.chapters.length + i + 1, title: c.title.trim(), weight: 1, portionStatus: 'in' as const, doneDates: [] };
+              target.chapters.push(ch);
+              listed.add(ch.id);
+            });
+            target.chapters = target.chapters.map((x) => (listed.has(x.id) ? x : { ...x, portionStatus: 'out' as const }));
+          }
+          const today = todayKey();
+          const pastDays = Object.fromEntries(Object.entries(s.plan.days).filter(([d]) => d < today));
+          return withExams({ ...s, subjects, plan: autoSpread(subjects, { ...s.plan, days: pastDays }, today), settings: { ...s.settings, chaptersReviewed: true } });
+        }),
+        addPaperFormat: (paper) => update((s) => ({ customPapers: [...(s.customPapers ?? []).filter((p) => p.id !== paper.id), paper] })),
         removeCustomBank: (id) => update((s) => ({ customBanks: (s.customBanks ?? []).filter((b) => b.id !== id) })),
         markPrinted: (id) => update((s) => ({ papers: (s.papers ?? []).map((p) => (p.id === id ? { ...p, prints: (p.prints ?? 0) + 1 } : p)) })),
         savePaper: (p) => {

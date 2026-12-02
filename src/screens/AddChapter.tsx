@@ -17,7 +17,10 @@ import { paperSpecs, resolveSpec } from '../engine/worksheet';
 import { DiagramImg } from '../components/PaperView';
 import type { Screen } from '../App';
 
-type Status = 'pick' | 'working' | 'review' | 'saved';
+type Status = 'pick' | 'working' | 'review' | 'saved' | 'review-portions' | 'done';
+/** What the family is adding: a chapter (with an optional sample paper), only a sample paper, or a portions list. */
+type Mode = 'chapter' | 'paper' | 'portions';
+type PortionsList = { name: string; chapters: { number: number | null; title: string }[] }[];
 interface Shots { files: File[]; photos: Photo[] }
 const NEW = '__new__';
 
@@ -91,6 +94,9 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
   const [grade, setGrade] = useState(6);
   const pin = '';
   const [status, setStatus] = useState<Status>('pick');
+  const [mode, setMode] = useState<Mode>(() => { try { const m = sessionStorage.getItem('lul-add-mode'); sessionStorage.removeItem('lul-add-mode'); return m === 'paper' || m === 'portions' ? m : 'chapter'; } catch { return 'chapter'; } });
+  const [portions, setPortions] = useState<PortionsList>([]);
+  const [doneMsg, setDoneMsg] = useState('');
   const [step, setStep] = useState('');
   const [err, setErr] = useState('');
   const [bank, setBank] = useState<ChapterBank | null>(null);
@@ -197,8 +203,51 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
     const built = paperSpecs().find((p) => p.id === 'unit-test' && p.subjects?.[sid]);
     return built ? resolveSpec(built, sid) : own ?? null;
   };
-  const canGo = chapter.photos.length + remoteChapter.length > 0 && !!subjectName;
+  const allRemote = [...remoteChapter, ...remotePaper];
+  const canGo = mode === 'portions' ? chapter.photos.length + paper.photos.length + allRemote.length > 0
+    : mode === 'paper' ? paper.photos.length + remotePaper.length > 0 && !!subjectName
+      : chapter.photos.length + remoteChapter.length > 0 && !!subjectName;
   const fromPhone = (rs: Remote[]) => rs.map((r) => ({ media_type: r.media_type, file_id: r.id }));
+
+  /** The phone's photos have done their job: remove them from storage. */
+  const clearPhonePhotos = () => {
+    if (token) void call({ action: 'delete', token }, pin, '/api/snap').catch(() => undefined);
+    if (adopted.length) void call({ action: 'purge', ids: adopted.map((a) => a.id) }, pin, '/api/snap').catch(() => undefined);
+    setToken(''); setSession([]); setAdopted([]);
+  };
+  const resetPick = () => { setChapter({ files: [], photos: [] }); setPaper({ files: [], photos: [] }); setBank(null); setSpec(null); setPortions([]); setStatus('pick'); };
+
+  /** Only a sample paper: read its layout and save it as this subject's paper format. */
+  const makePaper = async () => {
+    setErr(''); setStatus('working'); started.current = Date.now();
+    try {
+      setStep('Reading the question paper…');
+      const photos = await fitPhotos(paper.files, paper.photos);
+      const layout = (await call<{ layout: LayoutJson }>({ step: 'layout', images: [...fromPhone(remotePaper), ...photos.map(({ media_type, data }) => ({ media_type, data }))] }, pin)).layout;
+      const sid = subjectId === NEW ? slug(subjectName) : subjectId;
+      const f = toPaper(layout, sid);
+      s.addPaperFormat(f);
+      clearPhonePhotos();
+      setDoneMsg(`Saved "${f.title}" (${paperSpecMarks(f)} marks) as ${subjectName}'s paper format. Worksheets for ${subjectName} now use it.`);
+      setStatus('done');
+      play('sparkle');
+    } catch (e) { setErr((e as Error).message); setStatus('pick'); }
+  };
+
+  /** A portions list or contents page: read the subjects and chapters, then check them before saving. */
+  const makePortions = async () => {
+    setErr(''); setStatus('working'); started.current = Date.now();
+    try {
+      setStep('Reading the portions list…');
+      const local = await fitPhotos([...chapter.files, ...paper.files], [...chapter.photos, ...paper.photos]);
+      const r = await call<{ portions: { subjects: PortionsList } }>({ step: 'portions', images: [...fromPhone(allRemote), ...local.map(({ media_type, data }) => ({ media_type, data }))] }, pin);
+      const list = (r.portions.subjects ?? []).map((x) => ({ name: String(x.name ?? '').trim(), chapters: (x.chapters ?? []).filter((c) => c && String(c.title ?? '').trim()).map((c) => ({ number: typeof c.number === 'number' ? c.number : null, title: String(c.title).trim() })) })).filter((x) => x.name && x.chapters.length);
+      if (!list.length) throw new Error('No subjects or chapters could be read. Try clearer photos of the list.');
+      setPortions(list);
+      setStatus('review-portions');
+      play('unlock');
+    } catch (e) { setErr((e as Error).message); setStatus('pick'); }
+  };
 
   const make = async () => {
     setErr(''); setStatus('working'); started.current = Date.now();
@@ -266,10 +315,7 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
   const save = () => {
     if (!bank) return;
     s.addCustomChapter(bank, spec ?? undefined);
-    // the phone's photos have done their job: remove them from file storage
-    if (token) void call({ action: 'delete', token }, pin, '/api/snap').catch(() => undefined);
-    if (adopted.length) void call({ action: 'purge', ids: adopted.map((a) => a.id) }, pin, '/api/snap').catch(() => undefined);
-    setToken(''); setSession([]); setAdopted([]);
+    clearPhonePhotos();
     try { sessionStorage.setItem('lul-ws-subject', bank.subjectId); } catch { /* ignore */ }
     setStatus('saved');
     play('sparkle');
@@ -283,9 +329,63 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
           <p><strong>{bank.chapter}</strong> ({bank.subject}) has {bank.questions.length} questions{spec ? `, and papers can now be made in the "${spec.title}" format` : ''}.</p>
           <div className="row center-row wrap">
             <button className="btn primary big" onClick={() => go('worksheets')}>Make a worksheet</button>
-            <button className="btn" onClick={() => { setChapter({ files: [], photos: [] }); setPaper({ files: [], photos: [] }); setBank(null); setSpec(null); setStatus('pick'); }}>Add another chapter</button>
+            <button className="btn" onClick={resetPick}>Add another chapter</button>
           </div>
         </div>
+      </div>
+    );
+  }
+
+  if (status === 'done') {
+    return (
+      <div className="page">
+        <div className="card narrow center stack">
+          <h1>✅ Saved</h1>
+          <p>{doneMsg}</p>
+          <div className="row center-row wrap">
+            <button className="btn primary big" onClick={() => go(mode === 'portions' ? 'plan' : 'worksheets')}>{mode === 'portions' ? 'See the plan' : 'Make a worksheet'}</button>
+            <button className="btn" onClick={resetPick}>Add something else</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === 'review-portions') {
+    const total = portions.reduce((a, x) => a + x.chapters.length, 0);
+    const savePortions = () => {
+      s.applyPortions(portions);
+      clearPhonePhotos();
+      setDoneMsg(`Added ${portions.length} subject${portions.length === 1 ? '' : 's'} and ${total} chapters to the portions, and drafted a new plan from today. Edit anything in Plan → 1. Subjects & exams.`);
+      setStatus('done');
+      play('sparkle');
+    };
+    return (
+      <div className="page">
+        <h1>Check the portions</h1>
+        <div className="card stack">
+          <p>{portions.length} subject{portions.length === 1 ? '' : 's'} · {total} chapters. Listed chapters become "in portion"; other chapters of these subjects are marked out. Subjects not listed here stay as they are.</p>
+          <div className="row wrap">
+            <button className="btn primary big" onClick={savePortions} disabled={!total}>Save portions</button>
+            <button className="btn ghost" onClick={() => setStatus('pick')}>Back</button>
+          </div>
+        </div>
+        {portions.map((sub, si) => (
+          <div key={si} className="card">
+            <div className="row between wrap">
+              <input className="portions-subject" value={sub.name} aria-label="Subject name" onChange={(e) => setPortions((p) => p.map((x, k) => (k === si ? { ...x, name: e.target.value } : x)))} />
+              <button className="btn ghost small" onClick={() => setPortions((p) => p.filter((_, k) => k !== si))}>Remove subject</button>
+            </div>
+            <ol className="review-list">
+              {sub.chapters.map((c, ci) => (
+                <li key={ci}>
+                  <span className="grow">{c.number ? `Ch ${c.number} · ` : ''}{c.title}</span>
+                  <button className="btn ghost small" aria-label={`Remove ${c.title}`} onClick={() => setPortions((p) => p.map((x, k) => (k === si ? { ...x, chapters: x.chapters.filter((_, j) => j !== ci) } : x)))}>Remove</button>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ))}
       </div>
     );
   }
@@ -346,7 +446,14 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
         <h1>Add a chapter</h1>
         <button className="btn ghost" onClick={() => go('parent')}>Back</button>
       </div>
-      <p className="muted">Photograph the textbook chapter and the school's question paper. Claude writes a question bank and copies the paper's format, then you check it before it's saved.</p>
+      <div className="seg add-modes" role="tablist" aria-label="What are you adding?">
+        {([['chapter', '📖 A chapter'], ['paper', '📝 A sample paper'], ['portions', '🗂️ Portions / syllabus']] as [Mode, string][]).map(([m, label]) => (
+          <button key={m} role="tab" aria-selected={mode === m} className={mode === m ? 'on' : ''} onClick={() => { setMode(m); setErr(''); }}>{label}</button>
+        ))}
+      </div>
+      <p className="muted">{mode === 'chapter' ? 'Photograph a textbook chapter (and, optionally, a school question paper). Claude writes a question bank and copies the paper\'s format; you check it before it\'s saved.'
+        : mode === 'paper' ? 'Photograph or upload a school question paper for one subject. Worksheets for that subject will copy its sections, headings and marks.'
+          : 'Photograph or upload the school\'s portions list for an exam, or a textbook\'s contents page. Claude reads the subjects and chapters; you check them, then they become the portions and a new plan is drafted.'}</p>
 
       {status === 'working' ? (
         <div className="card center stack">
@@ -356,7 +463,7 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
         </div>
       ) : (
         <>
-          <div className="card stack">
+          {mode !== 'portions' && <div className="card stack">
             <h2>Subject</h2>
             <div className="row wrap">
               <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} aria-label="Subject">
@@ -364,7 +471,7 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
                 <option value={NEW}>New subject…</option>
               </select>
               {subjectId === NEW && <input value={newSubject} onChange={(e) => setNewSubject(e.target.value)} placeholder="e.g. Biology" maxLength={40} aria-label="New subject name" />}
-              {existing.length > 0 && (
+              {mode === 'chapter' && existing.length > 0 && (
                 <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="New chapter or add diagrams">
                   <option value="">New chapter</option>
                   {existing.map((b) => <option key={b.id} value={b.id}>Add diagrams to: {b.chapter}</option>)}
@@ -372,7 +479,7 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
               )}
               <label className="row small">Grade <input type="number" min={1} max={12} value={grade} onChange={(e) => setGrade(+e.target.value || 6)} style={{ width: 64 }} /></label>
             </div>
-          </div>
+          </div>}
           {waiting.length > 0 && (
             <div className="card hint-card row wrap">
               <span className="grow">📱 <strong>{waiting.length} photo{waiting.length === 1 ? '' : 's'}</strong> your phone sent earlier ({waiting.filter((w) => w.kind === 'chapter').length} chapter, {waiting.filter((w) => w.kind === 'paper').length} paper, from {new Date(waiting[0].created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}) are still waiting.</span>
@@ -393,12 +500,14 @@ export function AddChapter({ go }: { go: (s: Screen) => void }) {
               </div>
             </div>
           </div>
-          <PhotoPicker label="1. Chapter pages" hint="Every page of the chapter, including the exercises at the end. Hold the phone flat over the page, in good light." shots={chapter} onChange={setChapter} remote={remoteChapter} onRemoveRemote={removeRemote} previews={previews} />
-          {!targetBank && <PhotoPicker label="2. Question paper (optional)" hint="All pages of a school test paper for this subject. Worksheets will copy its sections, headings and marks. Skip it if this subject already has its format, or to use the usual layouts." shots={paper} onChange={setPaper} remote={remotePaper} onRemoveRemote={removeRemote} previews={previews} />}
+          {mode === 'portions' && <PhotoPicker label="Portions list or contents page" hint="Every page of the list. From the phone, either tab (Chapter pages or Question paper) works." shots={chapter} onChange={setChapter} remote={allRemote} onRemoveRemote={removeRemote} previews={previews} />}
+          {mode === 'chapter' && <PhotoPicker label="1. Chapter pages" hint="Every page of the chapter, including the exercises at the end. Hold the phone flat over the page, in good light." shots={chapter} onChange={setChapter} remote={remoteChapter} onRemoveRemote={removeRemote} previews={previews} />}
+          {mode === 'paper' && <PhotoPicker label="Sample question paper" hint="All pages of one school test paper for this subject (photos or a PDF)." shots={paper} onChange={setPaper} remote={remotePaper} onRemoveRemote={removeRemote} previews={previews} />}
+          {mode === 'chapter' && !targetBank && <PhotoPicker label="2. Question paper (optional)" hint="All pages of a school test paper for this subject. Worksheets will copy its sections, headings and marks. Skip it if this subject already has its format, or to use the usual layouts." shots={paper} onChange={setPaper} remote={remotePaper} onRemoveRemote={removeRemote} previews={previews} />}
           {err && <p className="error">{err}</p>}
           <div className="row wrap">
-            <button className="btn primary big" disabled={!canGo} onClick={make}>✨ Make questions</button>
-            <span className="muted small">{chapter.photos.length + remoteChapter.length} chapter photo{chapter.photos.length + remoteChapter.length === 1 ? '' : 's'}{paper.photos.length + remotePaper.length ? `, ${paper.photos.length + remotePaper.length} paper photo${paper.photos.length + remotePaper.length === 1 ? '' : 's'}` : ''}. Uses a little of your Anthropic credit (roughly $0.50–0.80 a chapter).</span>
+            <button className="btn primary big" disabled={!canGo} onClick={mode === 'paper' ? makePaper : mode === 'portions' ? makePortions : make}>{mode === 'paper' ? '✨ Read the paper format' : mode === 'portions' ? '✨ Read the portions' : '✨ Make questions'}</button>
+            <span className="muted small">{chapter.photos.length + remoteChapter.length} chapter photo{chapter.photos.length + remoteChapter.length === 1 ? '' : 's'}{paper.photos.length + remotePaper.length ? `, ${paper.photos.length + remotePaper.length} paper photo${paper.photos.length + remotePaper.length === 1 ? '' : 's'}` : ''}. {mode === 'chapter' ? 'Uses a little of your Anthropic credit (roughly $0.50–0.80 a chapter).' : 'Uses a few cents of your Anthropic credit.'}</span>
           </div>
         </>
       )}

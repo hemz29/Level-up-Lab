@@ -91,6 +91,19 @@ const BANK_SCHEMA = obj({
   questions: { type: 'array', items: QUESTION_SCHEMA },
 });
 
+const PORTIONS_SCHEMA = obj({
+  subjects: { type: 'array', items: obj({
+    name: { ...str, description: 'subject name as printed, e.g. "History & Civics"' },
+    chapters: { type: 'array', items: obj({ number: { anyOf: [{ type: 'integer' }, { type: 'null' }] }, title: { ...str, description: 'chapter title as printed, without the number' } }) },
+  }) },
+});
+
+const PORTIONS_PROMPT = `These photos show a school's portions list (the chapters for an exam) or a textbook contents page.
+List every subject and, under it, every chapter it includes, in order, with the chapter number if one is printed.
+- Copy subject and chapter names as printed (fix obvious spelling only).
+- Leave out things that are not chapters: revision, tests, activities, projects, holidays, page numbers.
+- If the photos show one textbook's contents page, that book is one subject.`;
+
 /* ---------- prompts ---------- */
 
 const LAYOUT_PROMPT = `These photos (or PDF) show a school question paper. Describe its layout so a computer can print new papers in exactly the same format.
@@ -184,6 +197,9 @@ export default async function handler(req: Req, res: Res) {
     try {
       if (body?.step === 'layout') {
         return { layout: await ask([...imageBlocks(imgs), { type: 'text', text: LAYOUT_PROMPT }], LAYOUT_SCHEMA, 16000) };
+      }
+      if (body?.step === 'portions') {
+        return { portions: await ask([...imageBlocks(imgs), { type: 'text', text: PORTIONS_PROMPT }], PORTIONS_SCHEMA, 16000) };
       }
       if (body?.step === 'questions') {
         const types = Array.isArray(body.types) ? body.types.filter((t): t is string => (QTYPES as readonly string[]).includes(t as string)) : [];

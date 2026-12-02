@@ -1,0 +1,565 @@
+{
+  "_note": "Unit Test layouts match the school's Grade 6 UT-2 papers: Geography (default) and History & Civics (subjects.history). 80-mark layouts are provisional until a sample is supplied. Biology (subjects.biology on unit-test) follows the school's Grade 6 Biology UT-2 paper.",
+  "papers": [
+    {
+      "id": "practice",
+      "title": "Practice Worksheet",
+      "minutes": null,
+      "answerSpace": true,
+      "sections": [
+        {
+          "title": "Section A",
+          "questions": [
+            {
+              "kind": "pick",
+              "types": [
+                "mcq"
+              ],
+              "heading": "Choose the correct answer from the options given.",
+              "count": 6,
+              "marksEach": 1
+            },
+            {
+              "kind": "pick",
+              "types": [
+                "fill"
+              ],
+              "heading": "Fill in the blanks.",
+              "count": 4,
+              "marksEach": 1
+            },
+            {
+              "kind": "pick",
+              "types": [
+                "name"
+              ],
+              "heading": "Name the following.",
+              "count": 4,
+              "marksEach": 1
+            }
+          ]
+        },
+        {
+          "title": "Section B",
+          "questions": [
+            {
+              "kind": "pick",
+              "types": [
+                "reason"
+              ],
+              "heading": "Give reasons for the following.",
+              "count": 2,
+              "marksEach": 2
+            },
+            {
+              "kind": "map",
+              "mode": "identify",
+              "heading": "Identify the features marked A–D on the outline map of South America.",
+              "count": 4,
+              "marksEach": 1
+            }
+          ]
+        }
+      ],
+      "subjects": {
+        "history": {
+          "numbering": "roman",
+          "sections": [
+            {
+              "title": "",
+              "questions": [
+                {
+                  "kind": "pick",
+                  "types": [
+                    "mcq"
+                  ],
+                  "heading": "Choose the Correct Answer.",
+                  "count": 6,
+                  "marksEach": 1
+                },
+                {
+                  "kind": "pick",
+                  "types": [
+                    "fill"
+                  ],
+                  "heading": "Fill in the Blanks",
+                  "count": 4,
+                  "marksEach": 1
+                },
+                {
+                  "kind": "pick",
+                  "types": [
+                    "name"
+                  ],
+                  "heading": "Name the Following",
+                  "count": 4,
+                  "marksEach": 1,
+                  "singleAnswer": true
+                },
+                {
+                  "kind": "pick",
+                  "types": [
+                    "reason"
+                  ],
+                  "heading": "Give reasons for the Following",
+                  "count": 2,
+                  "marksEach": 2
+                },
+                {
+                  "kind": "picture",
+                  "heading": "Picture Study",
+                  "count": 1,
+                  "marksEach": 2
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "unit-test",
+      "title": "Unit Test",
+      "minutes": 40,
+      "answerSpace": false,
+      "sections": [
+        {
+          "title": "",
+          "questions": [
+            {
+              "kind": "map",
+              "mode": "mark",
+              "heading": "On the outline map of South America mark the following features:",
+              "count": 5,
+              "marksEach": 1
+            },
+            {
+              "kind": "pick",
+              "types": [
+                "name"
+              ],
+              "heading": "Identify the following statements:",
+              "count": 4,
+              "marksEach": 1,
+              "singleAnswer": true
+            },
+            {
+              "kind": "pick",
+              "types": [
+                "reason"
+              ],
+              "heading": "Give reasons for the following:",
+              "count": 3,
+              "marksEach": 1,
+              "anyMarks": true
+            },
+            {
+              "kind": "pick",
+              "types": [
+                "difference"
+              ],
+              "heading": "Differentiate between (one point each):",
+              "count": 2,
+              "marksEach": 1,
+              "anyMarks": true,
+              "onePoint": true
+            },
+            {
+              "kind": "stimulus",
+              "heading": "Answer the following questions with the help of given illustration:",
+              "count": 3,
+              "marksEach": 1
+            },
+            {
+              "kind": "table",
+              "heading": "Complete the following table (Write the answers in a table format):",
+              "count": 3,
+              "marksEach": 1
+            },
+            {
+              "kind": "pick",
+              "types": [
+                "short"
+              ],
+              "heading": "Answer the following questions:",
+              "count": 5,
+              "marksEach": 1
+            }
+          ]
+        }
+      ],
+      "instructions": [
+        "Answers to this paper must be written on the answer sheet provided separately.",
+        "The intended marks for questions or parts of questions are given in the brackets ( )."
+      ],
+      "notes": [
+        "In all Map Work, make wise use of arrows to avoid overcrowding of the map.",
+        "The Map given at the end of this question paper must be detached, and after marking, must be fastened to your answer booklet."
+      ],
+      "mapAtEnd": true,
+      "subjects": {
+        "history": {
+          "title": "Unit Test",
+          "minutes": 40,
+          "answerSpace": false,
+          "instructions": [
+            "Answers to this paper must be written on the answer sheet provided separately.",
+            "The intended marks for questions or parts of questions are given in the brackets ( )."
+          ],
+          "notes": [],
+          "mapAtEnd": false,
+          "numbering": "roman",
+          "sections": [
+            {
+              "title": "",
+              "questions": [
+                {
+                  "kind": "pick",
+                  "types": [
+                    "mcq"
+                  ],
+                  "heading": "Choose the Correct Answer.",
+                  "count": 6,
+                  "marksEach": 0.5,
+                  "anyMarks": true
+                },
+                {
+                  "kind": "pick",
+                  "types": [
+                    "reason"
+                  ],
+                  "heading": "Give reasons for the Following",
+                  "count": 2,
+                  "marksEach": 1,
+                  "anyMarks": true
+                },
+                {
+                  "kind": "pick",
+                  "types": [
+                    "name"
+                  ],
+                  "heading": "Name the Following",
+                  "count": 4,
+                  "marksEach": 1,
+                  "singleAnswer": true
+                },
+                {
+                  "kind": "pick",
+                  "types": [
+                    "fill"
+                  ],
+                  "heading": "Fill in the Blanks",
+                  "count": 4,
+                  "marksEach": 1
+                },
+                {
+                  "kind": "pick",
+                  "types": [
+                    "short"
+                  ],
+                  "heading": "Answer the following questions in two or three sentences.",
+                  "count": 4,
+                  "marksEach": 2
+                },
+                {
+                  "kind": "picture",
+                  "heading": "Picture Study",
+                  "count": 2,
+                  "marksEach": 2
+                }
+              ]
+            }
+          ]
+        },
+        "biology": {
+          "title": "Unit Test",
+          "minutes": 40,
+          "answerSpace": false,
+          "numbering": "number",
+          "mapAtEnd": false,
+          "notes": [],
+          "instructions": [
+            "Answers to this paper must be written on the answer sheet provided separately.",
+            "The intended marks for questions or parts of questions are given in the brackets ( )."
+          ],
+          "sections": [
+            {
+              "title": "SECTION A (15 Marks)",
+              "questions": [
+                {
+                  "kind": "pick",
+                  "types": [
+                    "mcq"
+                  ],
+                  "heading": "Choose the correct option:",
+                  "count": 10,
+                  "marksEach": 0.5,
+                  "anyMarks": true
+                },
+                {
+                  "kind": "pick",
+                  "types": [
+                    "name"
+                  ],
+                  "heading": "Name the following.",
+                  "count": 5,
+                  "marksEach": 1,
+                  "anyMarks": true
+                },
+                {
+                  "kind": "pick",
+                  "types": [
+                    "analogy"
+                  ],
+                  "heading": "Complete the following analogies:",
+                  "count": 5,
+                  "marksEach": 1,
+                  "anyMarks": true
+                }
+              ]
+            },
+            {
+              "title": "SECTION B (10 marks)",
+              "questions": [
+                {
+                  "kind": "pick",
+                  "types": [
+                    "difference"
+                  ],
+                  "heading": "Differentiate between the following terms.",
+                  "count": 2,
+                  "marksEach": 1,
+                  "anyMarks": true,
+                  "onePoint": true
+                },
+                {
+                  "kind": "pick",
+                  "types": [
+                    "reason"
+                  ],
+                  "heading": "Give reasons for the following.",
+                  "count": 2,
+                  "marksEach": 1,
+                  "anyMarks": true
+                },
+                {
+                  "kind": "picture",
+                  "heading": "Study the diagrams given below and answer the following questions.",
+                  "count": 2,
+                  "marksEach": 2,
+                  "anyMarks": true
+                },
+                {
+                  "kind": "passage",
+                  "heading": "Case study:",
+                  "count": 1,
+                  "marksEach": 2
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "half-yearly",
+      "title": "Half-Yearly Examination",
+      "minutes": 120,
+      "answerSpace": false,
+      "sections": "@exam80",
+      "subjects": {
+        "history": {
+          "minutes": 120,
+          "answerSpace": false,
+          "instructions": [
+            "Answers to this paper must be written on the answer sheet provided separately.",
+            "The intended marks for questions or parts of questions are given in the brackets ( )."
+          ],
+          "notes": [],
+          "numbering": "roman",
+          "sections": "@hist80"
+        }
+      }
+    },
+    {
+      "id": "annual",
+      "title": "Annual Examination",
+      "minutes": 120,
+      "answerSpace": false,
+      "sections": "@exam80",
+      "subjects": {
+        "history": {
+          "minutes": 120,
+          "answerSpace": false,
+          "instructions": [
+            "Answers to this paper must be written on the answer sheet provided separately.",
+            "The intended marks for questions or parts of questions are given in the brackets ( )."
+          ],
+          "notes": [],
+          "numbering": "roman",
+          "sections": "@hist80"
+        }
+      }
+    }
+  ],
+  "layouts": {
+    "exam80": [
+      {
+        "title": "Section A (40 marks) · Attempt all questions",
+        "questions": [
+          {
+            "kind": "pick",
+            "types": [
+              "mcq"
+            ],
+            "heading": "Choose the correct answer from the options given.",
+            "count": 10,
+            "marksEach": 1
+          },
+          {
+            "kind": "pick",
+            "types": [
+              "fill"
+            ],
+            "heading": "Fill in the blanks.",
+            "count": 5,
+            "marksEach": 1
+          },
+          {
+            "kind": "pick",
+            "types": [
+              "name"
+            ],
+            "heading": "Name the following.",
+            "count": 5,
+            "marksEach": 1
+          },
+          {
+            "kind": "match",
+            "heading": "Match the following.",
+            "count": 5,
+            "marksEach": 1
+          },
+          {
+            "kind": "pick",
+            "types": [
+              "define"
+            ],
+            "heading": "Explain the following terms.",
+            "count": 5,
+            "marksEach": 1
+          },
+          {
+            "kind": "pick",
+            "types": [
+              "reason"
+            ],
+            "heading": "Give reasons for the following.",
+            "count": 5,
+            "marksEach": 2
+          }
+        ]
+      },
+      {
+        "title": "Section B (30 marks) · Attempt all questions",
+        "questions": [
+          {
+            "kind": "structured",
+            "heading": "",
+            "count": 5,
+            "marks": 6
+          }
+        ]
+      },
+      {
+        "title": "Section C (10 marks) · Map work",
+        "questions": [
+          {
+            "kind": "map",
+            "mode": "identify",
+            "heading": "Identify the features marked A–E on the outline map of South America.",
+            "count": 5,
+            "marksEach": 1
+          },
+          {
+            "kind": "map",
+            "mode": "mark",
+            "heading": "On the same map, mark and name the following.",
+            "count": 5,
+            "marksEach": 1
+          }
+        ]
+      }
+    ],
+    "hist80": [
+      {
+        "title": "",
+        "questions": [
+          {
+            "kind": "pick",
+            "types": [
+              "mcq"
+            ],
+            "heading": "Choose the Correct Answer.",
+            "count": 16,
+            "marksEach": 0.5,
+            "anyMarks": true
+          },
+          {
+            "kind": "pick",
+            "types": [
+              "reason"
+            ],
+            "heading": "Give reasons for the Following",
+            "count": 6,
+            "marksEach": 1,
+            "anyMarks": true
+          },
+          {
+            "kind": "pick",
+            "types": [
+              "name"
+            ],
+            "heading": "Name the Following",
+            "count": 8,
+            "marksEach": 1,
+            "singleAnswer": true
+          },
+          {
+            "kind": "pick",
+            "types": [
+              "fill"
+            ],
+            "heading": "Fill in the Blanks",
+            "count": 8,
+            "marksEach": 1
+          },
+          {
+            "kind": "pick",
+            "types": [
+              "short"
+            ],
+            "heading": "Answer the following questions in two or three sentences.",
+            "count": 10,
+            "marksEach": 2
+          },
+          {
+            "kind": "pick",
+            "types": [
+              "long"
+            ],
+            "heading": "Answer the following questions in detail.",
+            "count": 5,
+            "marksEach": 4
+          },
+          {
+            "kind": "picture",
+            "heading": "Picture Study",
+            "count": 5,
+            "marksEach": 2
+          }
+        ]
+      }
+    ]
+  }
+}

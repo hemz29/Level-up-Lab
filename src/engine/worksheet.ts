@@ -28,9 +28,9 @@ export interface PaperSpec {
 
 export function paperSpecs(): PaperSpec[] {
   const layouts = papersConfig.layouts as Record<string, SectionSpec[]>;
-  return papersConfig.papers.map((p) => ({
+  return (papersConfig.papers as unknown as (Omit<PaperSpec, 'sections'> & { sections: SectionSpec[] | string })[]).map((p) => ({
     ...p,
-    sections: typeof p.sections === 'string' ? layouts[p.sections.slice(1)] : (p.sections as SectionSpec[]),
+    sections: typeof p.sections === 'string' ? layouts[p.sections.slice(1)] : p.sections,
   })) as PaperSpec[];
 }
 

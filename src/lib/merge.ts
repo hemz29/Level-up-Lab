@@ -84,6 +84,7 @@ export function mergeStates(newer: AppState, older: AppState): AppState {
     gallery: byId(newer.gallery, older.gallery),
     papers: byId(newer.papers, older.papers),
     songs: byId(newer.songs, older.songs),
+    schoolPack: newer.schoolPack ?? older.schoolPack,
     customBanks: newer.customBanks || older.customBanks ? byId(newer.customBanks, older.customBanks) : undefined,
     customPapers: newer.customPapers || older.customPapers ? byId(newer.customPapers, older.customPapers) : undefined,
     roomChoice: { ...older.roomChoice, ...newer.roomChoice },

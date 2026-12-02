@@ -1,3 +1,4 @@
+import { SCHOOL_PACK_VERSION, usesSchoolContent } from './data/packs/school';
 import { useCallback, useEffect, useState } from 'react';
 import type { Session as AuthSession } from '@supabase/supabase-js';
 import { useStore } from './store';
@@ -166,6 +167,11 @@ function AppShell() {
   const muted = useStore((s) => s.settings.muted);
   const setMuted = useStore((s) => s.setMuted);
   const activeBlock = useStore((s) => s.activeBlock);
+  // the owner family's school chapters and paper formats become this child's own (once)
+  useEffect(() => {
+    const st = useStore.getState();
+    if (st.schoolPack !== SCHOOL_PACK_VERSION && (account.isAdmin || usesSchoolContent(st))) st.importSchoolPack();
+  }, [account.isAdmin, account.childId]);
   // reopen on the screen the child was on, so an interruption doesn't lose their place
   const screenKey = `screen:${account.childId}`;
   const [screen, setScreen] = useState<Screen>(() => {

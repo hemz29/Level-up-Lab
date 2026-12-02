@@ -30,7 +30,7 @@ export function Worksheets() {
   const ownBuiltIn = paperSpecs().filter((p) => p.subjects?.[subjectId ?? '']).map((p) => resolveSpec(p, subjectId));
   const specs = ownBuiltIn.length || schoolPapers.length ? [...ownBuiltIn, ...schoolPapers] : paperSpecs();
   const [specIdRaw, setSpecId] = useState('unit-test');
-  const specId = specs.some((x) => x.id === specIdRaw) ? specIdRaw : (specs.find((x) => x.id === 'unit-test') ?? specs[0]).id;
+  const specId = specs.some((x) => x.id === specIdRaw) ? specIdRaw : (specs.find((x) => x.id === 'unit-test') ?? specs.find((x) => x.id.startsWith('unit-test')) ?? specs[0]).id;
   const [bankIds, setBankIds] = useState<string[]>(() => first?.banks.map((b) => b.id) ?? []);
   const [open, setOpen] = useState<SavedPaper | null>(null);
 
@@ -59,6 +59,17 @@ export function Worksheets() {
   };
 
   if (open) return <PaperScreen saved={open} onBack={() => setOpen(null)} onNew={(p) => setOpen(p)} />;
+  if (!subjects.length) {
+    return (
+      <div className="page">
+        <h1>Worksheets & test papers</h1>
+        <div className="card stack narrow">
+          <h2>No chapters yet</h2>
+          <p>Worksheets are made from your own school's textbook. Ask a grown-up to add a chapter: <strong>Parent → Add your school's material</strong>. They can photograph the pages with a phone, and add a sample question paper so worksheets look exactly like your school's tests.</p>
+        </div>
+      </div>
+    );
+  }
 
   const create = () => {
     const seed = newSeed();
@@ -97,8 +108,10 @@ export function Worksheets() {
             {subjects.map((x) => (
               <button key={x.subjectId} className={subjectId === x.subjectId ? 'on' : ''} onClick={() => {
                 setSubjectId(x.subjectId); setBankIds(x.banks.map((b) => b.id));
-                const own = (s.customPapers ?? []).find((p) => p.forSubject === x.subjectId);
-                if (own && !paperSpecs().some((p) => p.subjects?.[x.subjectId])) setSpecId(own.id);
+                // a subject's own formats: open on its Unit Test if it has one
+                const own = (s.customPapers ?? []).filter((p) => p.forSubject === x.subjectId);
+                const pick = own.find((p) => p.id.startsWith('unit-test')) ?? own[0];
+                setSpecId(pick ? pick.id : 'unit-test');
               }}>{x.subject}</button>
             ))}
           </div>
@@ -155,8 +168,11 @@ export function Worksheets() {
 
 function PaperScreen({ saved, onBack, onNew }: { saved: SavedPaper; onBack: () => void; onNew: (p: SavedPaper) => void }) {
   const s = useStore();
-  const spec = [...(s.customPapers ?? []), ...paperSpecs()].find((x) => x.id === saved.specId) ?? paperSpecs().find((x) => x.id === 'practice')!;
   const banks = allBanks(s.customBanks).filter((b) => saved.bankIds.includes(b.id));
+  // papers made before the school formats moved into the family's own data were saved as "unit-test" etc.
+  const own = s.customPapers ?? [];
+  const spec = own.find((x) => x.id === saved.specId) ?? own.find((x) => x.id === `${saved.specId}-${banks[0]?.subjectId}`)
+    ?? paperSpecs().find((x) => x.id === saved.specId) ?? paperSpecs().find((x) => x.id === 'practice')!;
   const paper: Paper = useMemo(() => generatePaper(spec, banks, saved.seed), [saved.seed, saved.specId, saved.bankIds.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const current = (s.papers ?? []).find((p) => p.id === saved.id) ?? saved;
   const [showKey, setShowKey] = useState(false);
